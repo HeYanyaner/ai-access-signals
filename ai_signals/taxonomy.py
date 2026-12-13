@@ -46,13 +46,14 @@ CATEGORY_DEFINITIONS = """\
    也没有 llms.txt、AI meta 标签、AI 偏好字符串等任何信号。
 """
 
-# 意愿明确度评分（为 4.3 法律映射预留；此处给出初步分值）
+# 意愿明确度评分：完整评分表与论证见 legal.py（4.3）。这里保留旧名称，供分类代码引用。
 CLARITY_SCORE = {
-    "named_training_block": 5,   # 点名禁止 AI 训练爬虫 / IETF train-ai=n
-    "paid_license": 5,           # RSL 等许可条款
-    "named_ai_block": 4,         # 点名禁止 AI 爬虫（含搜索）
+    "named_training_block": 5,   # 点名禁止 AI 训练爬虫 / train-ai=n
+    "paid_license": 5,           # RSL / HTTP 402 等机器可读许可条款
+    "named_ai_block": 4,         # 点名禁止 AI 爬虫（未区分训练）
     "generic_block_all": 3,      # 笼统整站禁止（* Disallow: /）或白名单
-    "meta_or_tos_only": 2,       # 仅 meta 标签或用户协议条款
+    "ai_meta_tdm": 3,            # noai meta / X-Robots-Tag / TDMRep
+    "meta_or_tos_only": 2,       # 仅用户协议条款
     "partial_paths": 1,          # 只有路径级限制
     "none": 0,                   # 没有任何规则
 }

@@ -9,6 +9,21 @@
     {% for c in cats %}<dt>{{ badge(c.key, c.label) }}</dt><dd>{{ c.desc }}</dd>{% endfor %}
   </dl>
 </section>
+<section class="card" id="legal">
+  <h2>{{ t('rubric_title') }}</h2>
+  <p>{{ article }}</p>
+  <p class="muted">{{ t('rubric_intro') }}</p>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th>{{ t('col_score') }}</th><th>{{ t('col_signal') }}</th>{% for f in factor_names %}<th class="c">{{ f }}</th>{% endfor %}<th>{{ t('col_why') }}</th></tr></thead>
+    <tbody>{% for r in rubric %}<tr><td class="score">{{ r.score }}</td><td>{{ r.label }}</td>
+      {% for v in r.factors %}<td class="c"><span class="fv fv-{{ v }}" title="{{ t('fv_' ~ v) }}">{{ '●' if v == 'yes' else ('◐' if v == 'partial' else '○') }}<span class="sr">{{ t('fv_' ~ v) }}</span></span></td>{% endfor %}
+      <td class="reason-cell">{{ r.why }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted small">● {{ t('fv_yes') }} · ◐ {{ t('fv_partial') }} · ○ {{ t('fv_no') }}</p>
+  <h3>{{ t('argument_title') }}</h3>
+  {% for p in argument %}<h4>{{ p.title }}</h4><p>{{ p.body }}</p>{% endfor %}
+  <p class="muted small">{{ t('legal_disclaimer') }}</p>
+</section>
 <section class="card">
   <h2>{{ t('crawler_list') }} <span class="muted">({{ crawlers|length }})</span></h2>
   <div class="table-scroll"><table class="data">

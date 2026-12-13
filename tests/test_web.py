@@ -117,3 +117,21 @@ def test_lookup_job_flow(client, monkeypatch):
     assert d["steps"][0]["label"].startswith("Fetching current robots.txt")
     html = client.get("/site/example-site.cn?lang=en").get_data(as_text=True)
     assert "① Block all" in html
+
+
+def test_delete_site(client):
+    raw_dir = config.RAW_DIR / "people.com.cn"
+    assert raw_dir.exists()
+    page = client.get("/site/people.com.cn?lang=en").get_data(as_text=True)
+    assert "/site/people.com.cn/delete" in page and "Delete all collected data" in page
+    r = client.post("/site/people.com.cn/delete?lang=en")
+    assert r.status_code == 302 and "deleted=people.com.cn" in r.headers["Location"]
+    assert client.get("/site/people.com.cn").status_code == 404
+    assert not raw_dir.exists()
+    with storage.connect() as con:
+        for t in storage.DATA_TABLES:
+            assert con.execute(f"SELECT COUNT(*) FROM {t} WHERE domain='people.com.cn'").fetchone()[0] == 0
+        # 研究样本名单保留
+        assert con.execute("SELECT 1 FROM sites WHERE domain='people.com.cn'").fetchone()
+    msg = client.get("/sites?deleted=people.com.cn&lang=en").get_data(as_text=True)
+    assert "All collected data for people.com.cn has been deleted." in msg

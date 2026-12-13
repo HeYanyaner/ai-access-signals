@@ -22,6 +22,21 @@
 </section>
 
 <section class="card">
+  <h2>{{ t('clarity_dist') }}</h2>
+  <p class="muted small">{{ t('clarity_dist_note') }} <a href="{{ url_for('web.method') }}#legal">{{ t('legal_see_method') }}</a></p>
+  {{ table(clarity) }}
+</section>
+
+{% if probe_concl.rows %}
+<section class="card">
+  <h2>{{ t('probe_stats') }}</h2>
+  <p class="muted small">{{ t('probe_stats_note') }}</p>
+  {{ table(probe_concl) }}
+  {{ table(probe_match) }}
+</section>
+{% endif %}
+
+<section class="card">
   <h2>{{ t('by_industry') }}</h2>
   {{ table(industry) }}
 </section>

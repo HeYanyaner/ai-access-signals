@@ -56,6 +56,22 @@ def industry_share(df: pd.DataFrame, period="current") -> pd.DataFrame:
     return t.sort_values(t.columns[0], ascending=False) if not t.empty else t
 
 
+def clarity_distribution(df: pd.DataFrame) -> pd.DataFrame:
+    """4.3：各时间点意愿明确度（0–5）的分布（%）与平均分，剔除无数据。"""
+    d = df[(df["category"] != UNAVAILABLE) & df["clarity"].notna()].copy()
+    if d.empty:
+        return pd.DataFrame()
+    d["clarity"] = d["clarity"].astype(int)
+    t = pd.crosstab(d["period"], d["clarity"], normalize="index").mul(100).round(1)
+    t = t.reindex(index=[p for p in PERIOD_ORDER if p in t.index], columns=range(6), fill_value=0.0)
+    t.columns = [f"{c} 分" for c in t.columns]
+    g = d.groupby("period")["clarity"]
+    t["平均分"] = g.mean().round(2)
+    t["≥4 分占比(%)"] = (g.apply(lambda s: (s >= 4).mean() * 100)).round(1)
+    t["样本数"] = g.size()
+    return t
+
+
 def coverage(con) -> pd.DataFrame:
     """数据覆盖：每个时间点有可用数据的网站数（Wayback 缺失是主要风险，需要写进论文）。"""
     df = final_labels(con)
@@ -162,3 +178,33 @@ def agreement(con) -> pd.DataFrame:
         return pd.DataFrame()
     p = p.dropna(subset=["claude", "rule"])
     return pd.crosstab(p["rule"], p["claude"], margins=True)
+
+
+# ------------------------------------------------------------------ 实际访问测试
+
+PROBE_CONCLUSIONS = {"ai_specific": "只拦截 AI 爬虫", "all_bots": "拦截所有爬虫（含冒充的搜索引擎）",
+                     "no_block": "未拦截", "visitor_check": "普通访客也需验证（AI 爬虫同等待遇）", "baseline_blocked": "浏览器也打不开（无法判断）"}
+PROBE_MATCH = {"enforced": "说到做到（robots 禁止且服务器拦截）", "declared_only": "只是声明（robots 禁止但服务器放行）",
+               "undeclared": "没写出来的拦截（robots 允许但服务器拦截）", "open": "都允许",
+               "same_as_visitor": "与普通访客相同（需验证）"}
+
+
+def probe_stats(con) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """实际访问测试：(1) 各结论的网站数；(2) AI 爬虫逐个身份的'声明 vs 实际'对照次数。"""
+    rows = con.execute("SELECT p.domain, p.conclusion, p.detail FROM probe_summary p").fetchall()
+    if not rows:
+        return pd.DataFrame(), pd.DataFrame()
+    c = pd.Series([PROBE_CONCLUSIONS.get(r["conclusion"], r["conclusion"]) for r in rows]).value_counts()
+    concl = c.rename_axis("结论").to_frame("网站数")
+    concl["占比(%)"] = (concl["网站数"] / concl["网站数"].sum() * 100).round(1)
+    recs = []
+    for r in rows:
+        d = json.loads(r["detail"])
+        for x in d["results"]:
+            if x["group"] in ("ai_training", "ai_search") and x.get("match"):
+                recs.append({"crawler": x["token"], "对照": PROBE_MATCH[x["match"]]})
+    if not recs:
+        return concl, pd.DataFrame()
+    m = pd.crosstab(pd.DataFrame(recs)["crawler"], pd.DataFrame(recs)["对照"])
+    m = m.reindex(columns=[v for v in PROBE_MATCH.values() if v in m.columns])
+    return concl, m

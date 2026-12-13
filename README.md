@@ -10,6 +10,7 @@
 | (1) 是否有 robots.txt？禁止了哪些路径？ | `robots_parser.py`（RFC 9309：分组、最长匹配、Allow 优先、`*`/`$` 通配；识别软 404 / 反爬页） |
 | (2) 是否点名禁止 AI 爬虫？是否只禁训练、放行搜索？ | `crawlers.py` + `data/ai_crawlers.csv`（48 个爬虫：公司、训练/搜索/实时抓取）；逐个爬虫计算实际效果（含 `*` 继承） |
 | (3) 是否使用 IETF AI 偏好、RSL、llms.txt、AI meta、用户协议禁 AI 条款？ | robots 中的 `Content-Usage` / `Content-Signal` / `License`；`page_signals.py` 处理 llms.txt、meta `noai`、TDMRep、HTTP 402、用户协议句子级检索 |
+| (4) 服务器是否真的拦截 AI 爬虫？（声明之外的实际行为） | `probe.py`：以电脑和手机浏览器、5 个 AI 爬虫、Googlebot / Baiduspider（对照）和本工具自己的身份各请求一次首页，比较服务器反应，并与 robots.txt 对照 |
 
 ## 步骤对应
 
@@ -26,6 +27,9 @@
 | 3.3 | Claude 分到五类并给理由 | `ai_signals/llm.py::classify_site` |
 | 4.1 | SQLite + pandas：占比、行业差异、逐年变化 | `ai_signals/analysis.py` |
 | 4.2 | 三个核心问题 | `analysis.q1_* / q2_* / q3_*` |
+| 4.3 | 法律映射：意愿明确度评分表（0–5）与第十三条论证 | `ai_signals/legal.py`（网页"方法"页展示） |
+| 5.2 | "法律视角"按钮：Claude 分析信号在第十三条下的证明力 | `llm.py::legal_view`，`pipeline.py::legal_evidence`，`/site/<域名>/legal` |
+| 补充 | 实际访问测试（服务器是否真的拦截） | `ai_signals/probe.py`，`python cli.py probe` |
 
 ## 安装
 
@@ -54,6 +58,7 @@ python cli.py collect --skip-done       # 采集 300 个网站（当前 + Waybac
 python cli.py collect --category 新闻    # 只采集一个行业
 python cli.py analyze                   # 从原始文件离线重新解析 + 规则分类（可复现）
 python cli.py classify --skip-done      # Claude 解读与分类（结果按输入哈希缓存）
+python cli.py probe --skip-done         # 实际访问测试（每站 10 个请求，约 13 秒）
 python cli.py report                    # 打印统计与三个核心问题
 python cli.py verify                    # 校验所有原始文件的 SHA-256
 python app.py                           # 打开网页 http://127.0.0.1:5000（--port 可改端口）
@@ -66,10 +71,11 @@ python app.py                           # 打开网页 http://127.0.0.1:5000（-
 | 网址 | 内容 |
 |---|---|
 | `/` | 查询：输入任意网址；后台抓取并显示进度，完成后跳转到详情页；数据集概览与最近分析的网站 |
-| `/site/<域名>` | 网站详情：信号类别、明确度、三个审查问题、新型信号证据、2022–2026 时间线图、逐年 robots.txt diff、原文与哈希；可一键让 Claude 解读并分类 |
+| `/site/<域名>` | 网站详情：信号类别、明确度、四个审查问题（含实际访问测试）、新型信号证据、2022–2026 时间线图、逐年 robots.txt diff、原文与哈希；可一键让 Claude 解读并分类，或删除该网站数据 |
+| `/site/<域名>/legal` | 法律视角：选定时间点的明确度评分、信号证据与快照哈希；Claude 生成第十三条下的证明力分析 |
 | `/sites` | 已采集网站一览（按行业筛选，每年一个类别徽章） |
 | `/stats` | 整体统计：五类占比图、行业差异、三个核心问题、规则 vs Claude 一致性、CSV 下载 |
-| `/method` | 五类定义与已知 AI 爬虫名单 |
+| `/method` | 五类定义、意愿明确度评分表与第十三条论证、已知 AI 爬虫名单 |
 
 实现：`webapp/`（`views.py` 路由、`i18n.py` 双语文字、`jobs.py` 后台任务、`templates/` 页面、`static/` 样式与脚本）。
 Chart.js 已放在 `webapp/static/vendor/`，不依赖外部 CDN。规则分类与 Claude 分类都同时输出中文和英文理由。
@@ -90,5 +96,11 @@ Chart.js 已放在 `webapp/static/vendor/`，不依赖外部 CDN。规则分类�
   同一套口径写进了 Claude 的提示词）。规则基线与 Claude 的一致性矩阵在报告中输出，可作为 3.4 人工抽查的起点。
 - **Claude**：默认 `claude-opus-5-5`、adaptive thinking、`effort=medium`（可用 `AISIG_MODEL`、`AISIG_EFFORT` 覆盖），
   开启服务端 refusal fallback；结构化输出由 Pydantic 校验。
+- **意愿明确度（4.3）**：每种信号按 AI 特定性、用途区分、机器可读、公认标准四个要素评分（0–5），
+  网站在某时间点的分数取出现信号的最高分；评分表与论证见 `legal.py`。它只回答"是否明确表达了拒绝"，不是法律结论。
+- **实际访问测试**：每个身份只请求首页一次、不重试，User-Agent 末尾附本研究说明与联系方式；原始响应全部保存。
+  测试请求并非来自 AI 公司 IP，所以用冒充的 Googlebot / Baiduspider 作对照：对照也被拦，结论为"拦截所有爬虫"
+  （通用反爬或爬虫身份验证），不认定为针对 AI。这一步会以 robots.txt 禁止的 AI 爬虫身份访问首页，属于测量所必需，
+  默认不在批量采集中运行，需要单独执行 `cli.py probe` 或在网页上点按钮。
 - **样本来源**：`data/sites.csv` 是按行业手工整理的知名中文网站列表，参考站长之家行业排名的常见站点；
   正式写论文前建议对照站长之家当期排名核对并记录核对日期。

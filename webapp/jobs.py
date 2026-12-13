@@ -17,6 +17,7 @@ class Job:
     steps: list[dict] = field(default_factory=list)   # [{"key": "step_live", "state": "running|done|failed", "detail": ""}]
     status: str = "running"                           # running | done | failed
     error: str = ""
+    redirect: str = ""                                # 完成后跳转的地址（为空则跳到网站详情页）
 
     def step(self, key: str, detail: str = ""):
         for s in self.steps:
@@ -55,8 +56,8 @@ def _run(job: Job, fn):
         _finish(job, False, f"{type(e).__name__}: {e}")
 
 
-def start(kind: str, domain: str, fn) -> Job:
-    job = Job(id=uuid.uuid4().hex[:12], kind=kind, domain=domain)
+def start(kind: str, domain: str, fn, redirect: str = "") -> Job:
+    job = Job(id=uuid.uuid4().hex[:12], kind=kind, domain=domain, redirect=redirect)
     with _lock:
         _jobs[job.id] = job
     threading.Thread(target=_run, args=(job, fn), daemon=True).start()
@@ -65,7 +66,7 @@ def start(kind: str, domain: str, fn) -> Job:
 
 # ------------------------------------------------------------------ 具体任务
 
-def lookup_job(domain: str, *, wayback: bool, refresh: bool) -> Job:
+def lookup_job(domain: str, *, wayback: bool, refresh: bool, probe: bool = False) -> Job:
     def fn(job: Job):
         with storage.connect() as con:
             have_live = con.execute("SELECT 1 FROM raw_files WHERE domain=? AND source='live' AND kind='robots'",
@@ -83,9 +84,22 @@ def lookup_job(domain: str, *, wayback: bool, refresh: bool) -> Job:
                 except Exception as e:  # Wayback 失败不影响当前结果
                     job.steps[-1]["detail"] = str(e)[:200]
                 con.commit()
+            if probe:
+                job.step("step_probe")
+                from ai_signals import probe as probe_mod
+                probe_mod.run_probe(con, domain)
+                con.commit()
             job.step("step_analyze")
             pipeline.analyze_site(con, domain)
     return start("lookup", domain, fn)
+
+
+def probe_job(domain: str) -> Job:
+    def fn(job: Job):
+        job.step("step_probe")
+        with storage.connect() as con:
+            pipeline.probe_site(con, domain)
+    return start("probe", domain, fn)
 
 
 def claude_job(domain: str) -> Job:
@@ -98,3 +112,13 @@ def claude_job(domain: str) -> Job:
     if not llm.available():
         raise llm.ClaudeUnavailable("no credentials")
     return start("claude", domain, fn)
+
+
+def legal_job(domain: str, period: str, lang: str, redirect: str) -> Job:
+    def fn(job: Job):
+        job.step("step_legal", period)
+        with storage.connect() as con:
+            pipeline.legal_view_site(con, domain, period, lang)
+    if not llm.available():
+        raise llm.ClaudeUnavailable("no credentials")
+    return start("legal", domain, fn, redirect=redirect)

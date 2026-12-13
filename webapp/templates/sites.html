@@ -2,6 +2,7 @@
 {% from "macros.html" import badge %}
 {% block title %}{{ t('sites_title') }} · {{ t('brand') }}{% endblock %}
 {% block content %}
+{% if deleted %}<p class="alert ok">{{ t('deleted_msg', domain=deleted) }}</p>{% endif %}
 <section class="page-head">
   <h1>{{ t('sites_title') }} <span class="muted">({{ rows|length }})</span></h1>
   <form method="get" class="filter">

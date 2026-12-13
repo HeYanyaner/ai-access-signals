@@ -91,6 +91,9 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .btn.primary:hover { filter: brightness(1.06); }
 .alert { padding: 10px 14px; border-radius: 8px; margin: 12px 0 0; }
 .alert.error { background: var(--err-bg); color: var(--err-ink); }
+.alert.ok { background: var(--add); color: var(--add-ink); margin: 0 0 16px; }
+.btn.danger { color: var(--err-ink); border-color: var(--border); }
+.btn.danger:hover { background: var(--err-bg); border-color: var(--err-ink); }
 .alert.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .note { background: var(--surface-2); border-radius: 8px; padding: 10px 14px; color: var(--text-2); font-size: .9rem; margin: 12px 0 0; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -191,3 +194,40 @@ dl.cats dd { margin: 0; }
   .hero h1 { font-size: 1.5rem; }
   dl.cats { grid-template-columns: 1fr; }
 }
+
+/* 法律视角 / 评分表 */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+td.c, th.c { text-align: center; }
+td.score { font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
+.fv { font-size: .95rem; }
+.fv-yes { color: var(--text); }
+.fv-partial, .fv-no { color: var(--text-2); }
+.score-big { font-size: 2.2rem; }
+.meter { display: flex; gap: 4px; margin-top: 6px; max-width: 140px; }
+.meter span { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
+.meter span.on { background: var(--accent); border-color: var(--accent); }
+.tiny { font-size: .72rem; color: var(--text-2); word-break: break-all; }
+.legal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
+.strength { font-weight: 650; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); }
+.strength.s-strong { background: var(--add); color: var(--add-ink); border-color: transparent; }
+.strength.s-moderate { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+.strength.s-weak, .strength.s-none { background: var(--surface-2); color: var(--text-2); }
+.headline { font-size: 1.08rem; font-weight: 600; }
+.assess { font-size: .85rem; white-space: nowrap; }
+.assess.a-supports { color: var(--add-ink); font-weight: 600; }
+.assess.a-undermines { color: var(--err-ink); font-weight: 600; }
+.assess.a-neutral { color: var(--text-2); }
+#legal td:nth-child(2), #legal th:nth-child(2) { min-width: 220px; }
+.summary-grid + h2 { margin-top: 24px; }
+
+/* 实际访问测试 */
+.probe-concl { font-weight: 600; padding: 10px 14px; border-radius: 8px; background: var(--surface-2); }
+.probe-concl.c-ai_specific { background: var(--add); color: var(--add-ink); }
+.probe-concl.c-all_bots { background: var(--warn-bg); color: var(--warn-ink); }
+.pst { font-size: .85rem; white-space: nowrap; }
+.pst.p-blocked, .pst.p-challenge, .pst.p-different { font-weight: 650; color: var(--err-ink); }
+.pst.p-error { color: var(--text-2); }
+.pm { font-size: .85rem; white-space: nowrap; }
+.pm.m-enforced { color: var(--add-ink); font-weight: 600; }
+.pm.m-undeclared { color: var(--err-ink); font-weight: 600; }
+.pm.m-declared_only, .pm.m-unverified_bot, .pm.m-same_as_visitor { color: var(--warn-ink); }

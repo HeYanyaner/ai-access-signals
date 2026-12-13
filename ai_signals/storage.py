@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -52,6 +53,16 @@ CREATE TABLE IF NOT EXISTS classifications (
     reason TEXT, confidence REAL, model TEXT, input_sha256 TEXT, created_at TEXT,
     reason_en TEXT, interpretation TEXT,
     PRIMARY KEY (domain, period, method)
+);
+-- 实际访问测试的结论（可由 raw_files 中 source='probe' 的原始响应重新计算）
+CREATE TABLE IF NOT EXISTS probe_summary (
+    domain TEXT PRIMARY KEY, ts TEXT, conclusion TEXT, ai_refused TEXT, controls_refused TEXT,
+    undeclared TEXT, detail TEXT
+);
+-- 5.2 Claude"法律视角"分析（按网站、时间点、语言保存）
+CREATE TABLE IF NOT EXISTS legal_views (
+    domain TEXT, period TEXT, lang TEXT, model TEXT, input_sha256 TEXT, created_at TEXT, output TEXT,
+    PRIMARY KEY (domain, period, lang)
 );
 """
 
@@ -113,7 +124,7 @@ def save_raw(con: sqlite3.Connection, *, domain: str, source: str, kind: str, ur
     """保存原始文件：data/raw/<domain>/<source>/<snapshot_ts>_<kind>.<ext>，并写入清单表。"""
     path, digest, size = "", "", 0
     if content is not None:
-        ext = "html" if kind in ("homepage", "tos") else ("json" if kind in ("tdmrep", "cdx") else "txt")
+        ext = "html" if kind in ("homepage", "tos") or kind.startswith("probe_") else ("json" if kind in ("tdmrep", "cdx") else "txt")
         p = config.RAW_DIR / _safe(domain) / source / f"{_safe(snapshot_ts)}_{kind}.{ext}"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(content)
@@ -132,6 +143,27 @@ def save_raw(con: sqlite3.Connection, *, domain: str, source: str, kind: str, ur
 
 def read_raw(rel_path: str) -> bytes:
     return (config.RAW_DIR / rel_path).read_bytes()
+
+
+DATA_TABLES = ("raw_files", "robots_analysis", "page_signals", "classifications", "legal_views", "probe_summary")
+
+
+def delete_site(con: sqlite3.Connection, domain: str) -> dict:
+    """删除一个网站的全部采集数据（数据库记录 + data/raw/<domain>/ 原始文件）。
+
+    不删除 sites 表里的样本定义：300 个研究样本仍在名单中，以后可以重新采集。
+    Claude 解读缓存按输入哈希保存、与网站无直接关联，保留不动。
+    """
+    counts = {t: con.execute(f"DELETE FROM {t} WHERE domain=?", (domain,)).rowcount for t in DATA_TABLES}
+    raw_root = Path(config.RAW_DIR).resolve()
+    site_dir = (raw_root / _safe(domain)).resolve()
+    files = 0
+    # 只删 RAW_DIR 下面的这个网站目录，防止路径穿越
+    if site_dir.parent == raw_root and site_dir.is_dir():
+        files = sum(1 for f in site_dir.rglob("*") if f.is_file())
+        shutil.rmtree(site_dir)
+    counts["files"] = files
+    return counts
 
 
 def verify_hashes(con: sqlite3.Connection) -> list[dict]:

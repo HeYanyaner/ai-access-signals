@@ -11,7 +11,7 @@ import socket
 import pandas as pd
 from flask import (Blueprint, Response, abort, g, jsonify, redirect, render_template, request, url_for)
 
-from ai_signals import analysis, collect, crawlers, llm, pipeline, storage
+from ai_signals import analysis, collect, crawlers, legal, llm, pipeline, probe, storage
 from ai_signals.classify_rules import UNAVAILABLE
 from ai_signals.page_signals import tos_has_ai_clause
 from ai_signals.taxonomy import CATEGORY_LABELS, SignalCategory
@@ -136,13 +136,14 @@ def lookup():
         return redirect(url_for("web.index", error="err_private_host"))
     wayback = request.form.get("wayback") == "1"
     refresh = request.form.get("refresh") == "1"
+    do_probe = request.form.get("probe") == "1"
     with storage.connect() as con:
         have = con.execute("SELECT 1 FROM robots_analysis WHERE domain=? AND period='current'", (domain,)).fetchone()
         have_wb = con.execute("SELECT 1 FROM raw_files WHERE domain=? AND source='wayback' AND kind='cdx'",
                               (domain,)).fetchone()
-    if have and not refresh and (have_wb or not wayback):
+    if have and not refresh and not do_probe and (have_wb or not wayback):
         return redirect(url_for("web.site", domain=domain))
-    job = jobs.lookup_job(domain, wayback=wayback, refresh=refresh)
+    job = jobs.lookup_job(domain, wayback=wayback, refresh=refresh, probe=do_probe)
     return redirect(url_for("web.job_page", job_id=job.id))
 
 
@@ -161,7 +162,7 @@ def job_api(job_id):
         return jsonify({"error": "not found"}), 404
     d = job.to_dict()
     d["steps"] = [{**s, "label": i18n.t(s["key"], L())} for s in d["steps"]]
-    d["redirect"] = url_for("web.site", domain=job.domain)
+    d["redirect"] = job.redirect or url_for("web.site", domain=job.domain)
     return jsonify(d)
 
 
@@ -200,7 +201,8 @@ def site(domain):
         final = _final_current(con, domain)
         claude_rows = {r["period"]: dict(r) for r in con.execute(
             "SELECT * FROM classifications WHERE domain=? AND method='claude'", (domain,))}
-    a, ps = live["analysis"], live["page_signals"]
+        a, ps = live["analysis"], live["page_signals"]
+        pr = probe.analyze(con, domain, a)
 
     named = [{"token": t, "as_written": v["as_written"], "company": v["company"],
               "purpose": i18n.purpose_label(v["purpose"], L()),
@@ -239,7 +241,7 @@ def site(domain):
         final_label=cat_label(final["category"]) if final else "—",
         final_reason=reason_of(final), named=named, signals=_signals(a, ps), interp=interp,
         timeline=timeline, chart=chart, diffs=diffs, nonstandard=nonstandard,
-        claude_ok=llm.available(), tos_ai=tos_has_ai_clause(ps),
+        claude_ok=llm.available(), tos_ai=tos_has_ai_clause(ps), probe=pr,
         n_train=(len(a.training_bots_blocked), len(a.training_bots_blocked) + len(a.training_bots_allowed)),
         n_search=(len(a.ai_search_bots_blocked), len(a.ai_search_bots_blocked) + len(a.ai_search_bots_allowed)),
     )
@@ -255,6 +257,67 @@ def site_claude(domain):
     return redirect(url_for("web.job_page", job_id=job.id))
 
 
+def _rubric_rows(lang: str) -> list[dict]:
+    return [{"key": r.key, "score": r.score, "label": r.en if lang == "en" else r.zh,
+             "why": r.why_en if lang == "en" else r.why_zh,
+             "factors": [getattr(r, k) for k, _, _ in legal.FACTORS]} for r in legal.RUBRIC]
+
+
+def _factor_names(lang: str) -> list[str]:
+    return [en if lang == "en" else zh for _, zh, en in legal.FACTORS]
+
+
+@bp.get("/site/<domain>/legal")
+def site_legal(domain):
+    domain = collect.normalize_domain(domain)
+    with storage.connect() as con:
+        periods = pipeline.available_periods(con, domain)
+        if not periods:
+            abort(404)
+        period = request.args.get("period") or ("current" if "current" in periods else periods[-1])
+        if period not in periods:
+            abort(404)
+        name, industry = site_name(con, domain)
+        ev = pipeline.legal_evidence(con, domain, period)
+        view = pipeline.get_legal_view(con, domain, period, L())
+        other = None if view else pipeline.get_legal_view(con, domain, period, "zh" if L() == "en" else "en")
+    signals = []
+    if ev:
+        for x in ev["signals"]:
+            r = legal.BY_KEY[x["key"]]
+            signals.append({"score": x["score"], "label": r.en if L() == "en" else r.zh, "evidence": x["evidence"],
+                            "factors": [getattr(r, k) for k, _, _ in legal.FACTORS]})
+    return render_template(
+        "legal.html", domain=domain, name=name, industry=industry, period=period,
+        periods=[{"key": p, "label": i18n.period_label(p, L())} for p in periods],
+        ev=ev, signals=signals, view=view, other=other, factor_names=_factor_names(L()),
+        article=legal.ARTICLE_13_EN if L() == "en" else legal.ARTICLE_13_ZH, claude_ok=llm.available(),
+        cat=cat_label(ev["category_rule_baseline"]) if ev else "—", cat_key=ev["category_rule_baseline"] if ev else None)
+
+
+@bp.post("/site/<domain>/legal")
+def site_legal_run(domain):
+    domain = collect.normalize_domain(domain)
+    period = request.form.get("period") or "current"
+    if period != "current" and not (period.isdigit() and len(period) == 4):
+        abort(400)
+    back = url_for("web.site_legal", domain=domain, period=period)
+    try:
+        job = jobs.legal_job(domain, period, L(), redirect=back)
+    except llm.ClaudeUnavailable:
+        return redirect(back)
+    return redirect(url_for("web.job_page", job_id=job.id))
+
+
+@bp.post("/site/<domain>/probe")
+def site_probe(domain):
+    domain = collect.normalize_domain(domain)
+    if not DOMAIN_RE.match(domain) or not is_public_host(domain):
+        abort(400)
+    job = jobs.probe_job(domain)
+    return redirect(url_for("web.job_page", job_id=job.id))
+
+
 @bp.get("/site/<domain>/robots.txt")
 def site_raw_robots(domain):
     with storage.connect() as con:
@@ -266,9 +329,20 @@ def site_raw_robots(domain):
 
 # ====================================================================== 网站列表
 
+@bp.post("/site/<domain>/delete")
+def site_delete(domain):
+    domain = collect.normalize_domain(domain)
+    if not DOMAIN_RE.match(domain):
+        abort(400)
+    with storage.connect() as con:
+        storage.delete_site(con, domain)
+    return redirect(url_for("web.sites", deleted=domain))
+
+
 @bp.get("/sites")
 def sites():
     industry = request.args.get("industry") or ""
+    deleted = request.args.get("deleted") or ""
     with storage.connect() as con:
         df = analysis.final_labels(con)
         industries = [r[0] for r in con.execute("SELECT DISTINCT category FROM sites ORDER BY category")]
@@ -285,7 +359,8 @@ def sites():
                                    for p in analysis.PERIOD_ORDER]})
         rows.sort(key=lambda r: (str(r["industry"]), r["domain"]))
     periods = [i18n.period_label(p, L()) for p in analysis.PERIOD_ORDER]
-    return render_template("sites.html", rows=rows, periods=periods, industries=industries, industry=industry)
+    return render_template("sites.html", rows=rows, periods=periods, industries=industries, industry=industry,
+                           deleted=deleted)
 
 
 # ====================================================================== 统计
@@ -302,6 +377,7 @@ def stats():
         q2 = analysis.q2_most_active_industries(con)
         q3 = analysis.q3_new_signals(con)
         ag = analysis.agreement(con)
+        probe_concl, probe_match = analysis.probe_stats(con)
     if not include_all:
         df = df[df["core"] == 1]
     share = analysis.category_share(df)
@@ -319,7 +395,9 @@ def stats():
         bar=bar, line=line, share=df_table(share), cov=df_table(cov), industry=df_table(analysis.industry_share(df)),
         q1=df_table(by), first_year=df_table(q1["first_year"].rename("网站数")),
         top_bots=df_table(q1["top_bots"].head(15) if len(q1["top_bots"]) else pd.DataFrame()),
-        q2=df_table(q2), q3=df_table(q3, index=False), q3_n=q3.attrs.get("n"), agreement=df_table(ag))
+        q2=df_table(q2), q3=df_table(q3, index=False), q3_n=q3.attrs.get("n"), agreement=df_table(ag),
+        clarity=df_table(analysis.clarity_distribution(df)),
+        probe_concl=df_table(probe_concl), probe_match=df_table(probe_match))
 
 
 @bp.get("/stats.csv")
@@ -339,4 +417,8 @@ def method():
     cl = [{"token": c.token, "company": c.company, "kind": c.kind,
            "purpose": i18n.purpose_label(c.purpose, L()) if c.kind == "ai" else i18n.t("kind_search", L()),
            "notes": (c.notes_en or c.notes) if L() == "en" else c.notes} for c in crawlers.load_crawlers()]
-    return render_template("method.html", cats=cats, crawlers=cl)
+    argument = [{"title": p["en_t"] if L() == "en" else p["zh_t"], "body": p["en"] if L() == "en" else p["zh"]}
+                for p in legal.ARGUMENT]
+    return render_template("method.html", cats=cats, crawlers=cl, rubric=_rubric_rows(L()),
+                           factor_names=_factor_names(L()), argument=argument,
+                           article=legal.ARTICLE_13_EN if L() == "en" else legal.ARTICLE_13_ZH)

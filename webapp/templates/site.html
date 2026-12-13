@@ -17,10 +17,14 @@
       <input type="hidden" name="q" value="{{ domain }}"><input type="hidden" name="wayback" value="1">
       <input type="hidden" name="refresh" value="1"><button class="btn">{{ t('refresh') }}</button>
     </form>
+    <a class="btn" href="{{ url_for('web.site_legal', domain=domain) }}">{{ t('legal_btn') }}</a>
     {% if claude_ok %}
     <form method="post" action="{{ url_for('web.site_claude', domain=domain) }}?lang={{ lang }}">
       <button class="btn primary">{{ t('claude_run') }}</button></form>
     {% endif %}
+    <form method="post" action="{{ url_for('web.site_delete', domain=domain) }}?lang={{ lang }}"
+          onsubmit="return confirm({{ t('delete_confirm', domain=domain)|tojson|forceescape }});">
+      <button class="btn danger">{{ t('delete') }}</button></form>
   </div>
 </section>
 
@@ -29,7 +33,8 @@
     <div><div class="tile-label">{{ t('current_category') }}</div>
       <div class="summary-cat">{{ badge(final.category if final else None, final_label) }}</div></div>
     <div><div class="tile-label">{{ t('clarity') }} (0–5)</div>
-      <div class="tile-value">{{ final.clarity if final and final.clarity is not none else '—' }}</div></div>
+      <div class="tile-value">{{ final.clarity if final and final.clarity is not none else '—' }}
+        <a class="small" href="{{ url_for('web.site_legal', domain=domain) }}">{{ t('legal_btn') }} →</a></div></div>
     <div><div class="tile-label">{{ t('method') }}</div>
       <div class="tile-value small">{{ t('method_claude') if final and final.method == 'claude' else t('method_rule') }}
         {% if final and final.confidence %}<span class="muted"> · {{ t('confidence') }} {{ '%.2f'|format(final.confidence) }}</span>{% endif %}</div></div>
@@ -91,6 +96,29 @@
   {% if ps.homepage_skipped %}<p class="note">{{ t('homepage_skipped') }}</p>{% endif %}
   {% if ps.tos_url %}<p class="muted small">{{ t('tos_link') }}: <a href="{{ ps.tos_url }}" rel="noopener noreferrer" target="_blank">{{ ps.tos_url }}</a> (HTTP {{ ps.tos_status }})</p>{% endif %}
   {% if nonstandard %}<p class="alert warn">{{ t('nonstandard_warn') }} <span class="mono">{{ nonstandard|join('; ') }}</span></p>{% endif %}
+</section>
+
+<section class="card" id="probe">
+  <h2>{{ t('q4') }}</h2>
+  <p class="muted">{{ t('probe_intro') }}</p>
+  {% if probe %}
+    <p class="probe-concl c-{{ probe.conclusion }}">{{ t('concl_' ~ probe.conclusion, bots=probe.ai_refused|join(', '), ctrl=probe.controls_refused|join(', ')) }}</p>
+    {% if probe.undeclared %}<p class="alert warn">{{ t('probe_undeclared', bots=probe.undeclared|join(', ')) }}</p>{% endif %}
+    <div class="table-scroll"><table class="data">
+      <thead><tr><th>{{ t('col_identity') }}</th><th>{{ t('col_group') }}</th><th>{{ t('col_status') }}</th><th>{{ t('col_size') }}</th>
+        <th>{{ t('col_result') }}</th><th>{{ t('col_robots') }}</th><th>{{ t('col_match') }}</th></tr></thead>
+      <tbody>{% for x in probe.results %}<tr class="{{ 'hit' if x.refused and x.group != 'browser' }}">
+        <td class="mono" title="{{ x.user_agent }}">{{ x.token or t('id_' ~ x.key) }}</td><td>{{ t('grp_' ~ x.group) }}</td>
+        <td>{{ x.status or '—' }}</td><td>{{ '%.1f'|format(x.bytes / 1024) }} KB</td>
+        <td><span class="pst p-{{ x.state }}">{{ t('st_' ~ x.state) }}</span>{% if x.title %}<span class="muted small"> · {{ x.title[:40] }}</span>{% endif %}</td>
+        <td>{{ '' if x.robots_blocks is none else (t('rb_yes') if x.robots_blocks else t('rb_no')) }}</td>
+        <td>{% if x.match %}<span class="pm m-{{ x.match }}">{{ t('m_' ~ x.match) }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="muted small">{{ t('probe_at') }} {{ probe.ts }} · {{ probe.url }}</p>
+  {% else %}<p>{{ t('probe_none') }}</p>{% endif %}
+  <p class="note">{{ t('probe_caveat') }}</p>
+  <form method="post" action="{{ url_for('web.site_probe', domain=domain) }}?lang={{ lang }}">
+    <button class="btn">{{ t('probe_rerun') if probe else t('probe_run') }}</button></form>
 </section>
 
 <section class="card">

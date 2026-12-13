@@ -36,7 +36,7 @@ class Resp:
 
 KEEP_HEADERS = {"content-type", "x-robots-tag", "content-usage", "content-signal", "link",
                 "crawler-price", "crawler-charged", "crawler-exact-price", "crawler-max-price",
-                "server", "location", "retry-after"}
+                "server", "location", "retry-after", "cf-mitigated", "cf-ray", "via"}
 
 
 class PoliteSession:
@@ -54,13 +54,14 @@ class PoliteSession:
                 time.sleep(self.delay - gap)
         self._last[key] = time.monotonic()
 
-    def get(self, url: str, *, key: str = "", retries: int = 2, timeout: float = HTTP_TIMEOUT) -> Resp:
+    def get(self, url: str, *, key: str = "", retries: int = 2, timeout: float = HTTP_TIMEOUT,
+            headers: dict | None = None) -> Resp:
         key = key or url.split("/")[2]
         err = ""
         for attempt in range(retries + 1):
             self._wait(key)
             try:
-                r = self.s.get(url, timeout=timeout, stream=True, allow_redirects=True)
+                r = self.s.get(url, timeout=timeout, stream=True, allow_redirects=True, headers=headers)
                 chunks, total = [], 0
                 for chunk in r.iter_content(65536):
                     chunks.append(chunk)

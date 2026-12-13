@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 
-from . import collect, llm, storage
+from . import collect, legal, llm, probe, storage
 from .classify_rules import UNAVAILABLE, classify_rule
 from .config import CRAWLERS_CSV, SITES_CSV, YEARS
 from .page_signals import (PageSignals, is_valid_text_file, parse_homepage, parse_tdmrep, scan_tos,
@@ -123,7 +123,7 @@ def build_wayback(con, domain: str) -> dict[int, dict]:
 
 # ------------------------------------------------------------------ 写库
 
-def _store_period(con, domain, period, ts, sha, analysis, ps: PageSignals | None, status):
+def _store_period(con, domain, period, ts, sha, analysis, ps: PageSignals | None, status, probe_res=None):
     d = analysis.to_dict()
     con.execute(
         "INSERT OR REPLACE INTO robots_analysis VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -132,7 +132,7 @@ def _store_period(con, domain, period, ts, sha, analysis, ps: PageSignals | None
          int(analysis.blocks_training_allows_search), int(bool(analysis.content_usage)),
          int(bool(analysis.content_signal)), int(bool(analysis.rsl_license)), int(analysis.needs_llm),
          json.dumps(d, ensure_ascii=False)))
-    rule = classify_rule(analysis, ps, status)
+    rule = classify_rule(analysis, ps, status, probe_res)
     storage.upsert_classification(con, domain=domain, period=period, method="rule", category=rule["category"],
                                   clarity=rule["clarity"], reason=rule["reason"], reason_en=rule["reason_en"],
                                   input_sha256=sha)
@@ -149,8 +149,10 @@ def analyze_site(con, domain: str) -> dict:
                     (domain, int(ps.has_llms_txt), int(ps.has_llms_full), int(ps.any_ai_meta),
                      int(bool(ps.tdmrep)), int(tos_has_ai_clause(ps)), int(ps.paid_signal),
                      json.dumps(ps.to_dict(), ensure_ascii=False)))
+        pr = probe.analyze(con, domain, live["analysis"])
+        probe.store_summary(con, domain, pr)
         res["current"] = _store_period(con, domain, "current", live["ts"], live["sha256"], live["analysis"], ps,
-                                       live["status"])
+                                       live["status"], pr)
     for y, snap in build_wayback(con, domain).items():
         if snap.get("missing"):
             if snap.get("cdx_done"):
@@ -164,6 +166,15 @@ def analyze_site(con, domain: str) -> dict:
 
 
 # ------------------------------------------------------------------ 采集入口
+
+def probe_site(con, domain: str) -> dict | None:
+    """跑一轮实际访问测试并重新分析该网站（结论写入 probe_summary 与当前时间点的明确度）。"""
+    probe.run_probe(con, domain)
+    analyze_site(con, domain)
+    con.commit()
+    live = build_live(con, domain)
+    return probe.analyze(con, domain, live["analysis"] if live else None)
+
 
 def collect_site(con, domain: str, *, live=True, wayback=True, respect_robots=True):
     if live:
@@ -216,3 +227,105 @@ def claude_classify_site(con, domain: str, periods: list[str] | None = None, for
         con.commit()
         out[period] = {"category": result.category, "interpretation": interp, **result.model_dump()}
     return out
+
+
+# ------------------------------------------------------------------ 4.3 / 5.2 法律视角
+
+def period_snapshot(con, domain: str, period: str) -> dict | None:
+    """取某网站某时间点的快照：current 来自现时抓取（含页面信号），年份来自 Wayback（只有 robots.txt）。"""
+    if period == "current":
+        live = build_live(con, domain)
+        if not live:
+            return None
+        return {**live, "source": "live", "page_signals": live["page_signals"]}
+    if not period.isdigit():
+        return None
+    snap = build_wayback(con, domain).get(int(period))
+    if not snap or snap.get("missing"):
+        return None
+    return {**snap, "source": "wayback", "page_signals": None}
+
+
+def available_periods(con, domain: str) -> list[str]:
+    out = [str(y) for y, s in build_wayback(con, domain).items() if not s.get("missing")]
+    if _raw(con, domain, "live", "robots") is not None:
+        out.append("current")
+    return out
+
+
+def _legal_robots_excerpt(text: str | None, limit=8000) -> str:
+    """给法律分析用的 robots 节选：只保留与拒绝意愿相关的行，控制长度。"""
+    if not text:
+        return "（无 robots.txt 正文）"
+    if len(text) <= limit:
+        return text
+    keep = []
+    for line in text.splitlines():
+        low = line.strip().lower()
+        if low.startswith(("user-agent", "content-usage", "content-signal", "license", "#")) or low in ("disallow: /", "allow: /"):
+            keep.append(line)
+    out = "\n".join(keep)
+    return f"【原文 {len(text)} 字符，以下只保留 User-agent、整站 Allow/Disallow、AI 偏好与注释行】\n" + out[:limit]
+
+
+def legal_evidence(con, domain: str, period: str) -> dict | None:
+    """把某网站在某时间点的证据整理成给 Claude 的结构化输入（也用于网页展示）。"""
+    from .analysis import site_timeline  # 避免循环导入
+    snap = period_snapshot(con, domain, period)
+    if snap is None:
+        return None
+    a, ps = snap["analysis"], snap["page_signals"]
+    pr = probe.analyze(con, domain, a) if period == "current" else None
+    rule = classify_rule(a, ps, snap["status"], pr)
+    if rule["category"] == UNAVAILABLE:
+        return None
+    inv = legal.inventory(a, ps, pr)
+    row = con.execute("SELECT name, category FROM sites WHERE domain=?", (domain,)).fetchone()
+    tl = site_timeline(con, domain)
+    timeline = [{"period": r["period"], "category": r["category"], "clarity": r["clarity"]}
+                for r in tl.to_dict("records")]
+    ev = {
+        "domain": domain, "site_name": row["name"] if row else domain, "industry": row["category"] if row else None,
+        "period": period,
+        "snapshot": {"source": snap["source"], "timestamp": snap["ts"], "http_status": snap["status"],
+                     "sha256": snap["sha256"]},
+        "category_rule_baseline": rule["category"], "reason": rule["reason"],
+        "clarity_score": legal.clarity(a, ps, pr),
+        "signals": [{**x, "type": legal.BY_KEY[x["key"]].zh} for x in inv],
+        "named_ai_crawlers": a.named_ai,
+        "wildcard_blocks_all": a.wildcard_blocks_all, "whitelist_style": a.whitelist_style,
+        "robots_excerpt": _legal_robots_excerpt(snap["text"]),
+        "timeline": timeline,
+        "live_access_test": ({k: pr[k] for k in ("ts", "conclusion", "ai_refused", "controls_refused", "undeclared")}
+                             | {"per_crawler": [{k: x[k] for k in ("token", "group", "status", "state", "match")}
+                                                for x in pr["results"]]}) if pr else
+                            ("（未做实际访问测试）" if period == "current" else "（历史时间点无法做实际访问测试）"),
+    }
+    if ps is not None:
+        ev["page_signals"] = {
+            "ai_meta": ps.ai_meta, "x_robots_tag": ps.x_robots_tag, "tdmrep": ps.tdmrep,
+            "llms_txt": ps.has_llms_txt, "tos_url": ps.tos_url,
+            "tos_ai_clauses": ps.tos_ai_clauses[:6], "tos_paid_clauses": ps.tos_paid_clauses[:3],
+            "homepage_skipped_by_robots": bool(ps.homepage_skipped),
+        }
+    else:
+        ev["page_signals"] = "（历史快照只有 robots.txt；当时的网页 meta 与用户协议未存档）"
+    return ev
+
+
+def legal_view_site(con, domain: str, period: str = "current", lang: str = "zh") -> dict:
+    ev = legal_evidence(con, domain, period)
+    if ev is None:
+        raise ValueError(f"{domain} {period}: 没有可分析的有效快照")
+    out, key = llm.legal_view(con, ev, lang)
+    con.execute("INSERT OR REPLACE INTO legal_views VALUES (?,?,?,?,?,?,?)",
+                (domain, period, lang, llm.CLAUDE_MODEL, key, storage.now_iso(), out.model_dump_json()))
+    con.commit()
+    return out.model_dump()
+
+
+def get_legal_view(con, domain: str, period: str, lang: str) -> dict | None:
+    r = con.execute("SELECT * FROM legal_views WHERE domain=? AND period=? AND lang=?", (domain, period, lang)).fetchone()
+    if not r:
+        return None
+    return {**json.loads(r["output"]), "model": r["model"], "created_at": r["created_at"], "lang": r["lang"]}

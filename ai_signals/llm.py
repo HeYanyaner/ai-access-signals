@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import crawlers as C
-from . import storage
+from . import legal, storage
 from .config import CLAUDE_EFFORT, CLAUDE_MODEL
 from .taxonomy import CATEGORY_DEFINITIONS
 
@@ -43,7 +43,7 @@ class NonstandardInterpretation(BaseModel):
 
 class SiteClassification(BaseModel):
     category: Literal["block_all", "block_training", "paid", "allow_all", "no_rules"]
-    clarity_score: int = Field(description="意愿明确度 0-5：5=点名禁止 AI 训练/许可条款，3=笼统整站禁止，1=路径级限制，0=无规则")
+    clarity_score: int = Field(description="意愿明确度 0-5，按系统提示中的'意愿明确度评分表'取出现信号的最高分")
     confidence: float = Field(description="0-1 之间的置信度")
     reason: str = Field(description="2-4 句中文理由，引用具体证据")
     reason_en: str = Field(description="The same reason in English (2-4 sentences)")
@@ -74,6 +74,50 @@ SYSTEM_PROMPT = f"""你是研究网站 AI 爬取偏好信号的数据标注员�
 
 ## 分类口径
 {CATEGORY_DEFINITIONS}
+
+## 意愿明确度评分表（0–5，取该时间点出现的全部信号中的最高分）
+{legal.rubric_text()}
+"""
+
+
+class LegalFactor(BaseModel):
+    factor: Literal["management_intent", "specificity", "use_distinction", "machine_readability",
+                    "standardization", "timing", "consistency"]
+    assessment: Literal["supports", "neutral", "undermines"]
+    explanation: str = Field(description="一两句话，引用具体证据")
+
+
+class LegalView(BaseModel):
+    evidentiary_strength: Literal["strong", "moderate", "weak", "none"] = Field(
+        description="这些信号作为'网站明确拒绝、存在技术管理措施'的证据，整体证明力")
+    clarity_score: int = Field(description="按评分表给出的意愿明确度 0-5")
+    headline: str = Field(description="一句话结论")
+    analysis: str = Field(description="2-4 段分析，段落之间用空行分隔")
+    factors: list[LegalFactor] = Field(description="逐项评价各要素")
+    counterarguments: list[str] = Field(description="被诉方可能提出的 2-4 条抗辩")
+    evidence_to_preserve: list[str] = Field(description="主张方应固定或补强的证据，2-4 条")
+    caveats: str = Field(description="局限与免责说明（一两句）")
+
+
+LEGAL_SYSTEM_PROMPT = f"""你是中国竞争法与数据法方向的研究助理，正在为一项实证研究撰写"法律视角"分析：
+评估某个网站向 AI 爬虫发出的信号，在《反不正当竞争法》第十三条下作为"技术管理措施"及"网站明确拒绝"的证据，证明力如何。
+
+## 法条背景
+{legal.ARTICLE_13_ZH}
+
+## 本研究的意愿明确度评分表（四个要素：AI 特定性、用途区分、机器可读、公认标准）
+{legal.rubric_text()}
+
+## 本研究的论证框架
+{legal.argument_text()}
+
+## 写作要求
+- 只依据用户提供的证据（信号清单、robots 节选、时间线、快照哈希）。证据里没有的事实不要编造；不确定时直接说明。
+- 不要编造法条原文、司法解释或判例；除百度诉 360 案（搜索引擎场景的 robots 协议纠纷）外，不要引用具体案号或判决。
+- 区分"证明网站表达了拒绝"（事实问题，本工具能回答）和"构成不正当竞争"（还需其他构成要件，本工具不能回答）。
+- 关注时间点：分析针对指定时间点；如果时间线显示规则是后来才加上的，要指出这对"被爬当时"举证的影响。
+- 说明多种信号是否相互印证（例如 robots 点名 + 用户协议条款 + meta），以及哪些证据薄弱。
+- 这是研究性分析，不构成法律意见；caveats 中简短说明即可。
 """
 
 
@@ -117,11 +161,13 @@ def available() -> bool:
     return (Path.home() / ".config" / "anthropic").exists()
 
 
-def _call(con: sqlite3.Connection | None, task: str, payload: dict, schema: type[BaseModel]):
+def _call(con: sqlite3.Connection | None, task: str, payload: dict, schema: type[BaseModel],
+          system: str = SYSTEM_PROMPT, max_tokens: int = 16000):
     import anthropic
 
     key = storage.sha256_json({"task": task, "model": CLAUDE_MODEL, "payload": payload,
-                               "schema": schema.model_json_schema()})
+                               "schema": schema.model_json_schema(),
+                               **({"system": storage.sha256_bytes(system.encode())} if system != SYSTEM_PROMPT else {})})
     if con is not None:
         row = con.execute("SELECT output FROM llm_interpretations WHERE input_sha256=?", (key,)).fetchone()
         if row:
@@ -131,10 +177,10 @@ def _call(con: sqlite3.Connection | None, task: str, payload: dict, schema: type
     try:
         resp = client.beta.messages.parse(
             model=CLAUDE_MODEL,
-            max_tokens=16000,
+            max_tokens=max_tokens,
             betas=BETAS,
             fallbacks="default",
-            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             output_config={"effort": CLAUDE_EFFORT},
             output_format=schema,
             messages=[{"role": "user", "content": user}],
@@ -186,4 +232,14 @@ def classify_site(con, *, domain: str, period: str, robots_text: str | None, ana
     }
     out, key, _ = _call(con, "根据证据把该网站在该时间点归入五个信号类别之一，给出意愿明确度评分、置信度、理由与关键证据。",
                         payload, SiteClassification)
+    return out, key
+
+
+def legal_view(con, evidence: dict, lang: str = "zh") -> tuple[LegalView, str]:
+    """5.2：根据某网站在某时间点的信号，生成第十三条下的证明力分析。lang 决定输出语言。"""
+    task = ("根据下列证据，分析该网站在指定时间点的信号在《反不正当竞争法》第十三条下作为"
+            "'技术管理措施'和'网站明确拒绝 AI 爬取'证据的证明力。")
+    task += ("所有文字字段请用英文撰写（Write every text field in English; keep Chinese quotations from the evidence "
+             "as they are, with a short English gloss）。" if lang == "en" else "所有文字字段请用中文撰写。")
+    out, key, _ = _call(con, task, evidence, LegalView, system=LEGAL_SYSTEM_PROMPT)
     return out, key

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% macro fv(v) -%}
+<span class="fv fv-{{ v }}" title="{{ t('fv_' ~ v) }}">{{ '●' if v == 'yes' else ('◐' if v == 'partial' else '○') }}<span class="sr">{{ t('fv_' ~ v) }}</span></span>
+{%- endmacro %}
+{% block title %}{{ t('legal_btn') }} · {{ name }} · {{ t('brand') }}{% endblock %}
+{% block content %}
+<section class="site-head">
+  <div>
+    <p class="muted small"><a href="{{ url_for('web.site', domain=domain) }}">← {{ name }} <span class="mono">{{ domain }}</span></a></p>
+    <h1>{{ t('legal_title') }}</h1>
+  </div>
+  <form method="get" class="filter">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label>{{ t('legal_period') }}
+      <select name="period" onchange="this.form.submit()">
+        {% for p in periods %}<option value="{{ p.key }}" {{ 'selected' if p.key == period }}>{{ p.label }}</option>{% endfor %}
+      </select></label>
+    <noscript><button class="btn">{{ t('legal_show') }}</button></noscript>
+  </form>
+</section>
+<p class="muted small">{{ t('legal_period_hint') }}</p>
+
+<section class="card">
+  <p>{{ article }}</p>
+  <p class="muted small">{{ t('legal_disclaimer') }} <a href="{{ url_for('web.method') }}#legal">{{ t('legal_see_method') }}</a></p>
+</section>
+
+{% if not ev %}
+<section class="card"><p>{{ t('legal_unavailable') }}</p></section>
+{% else %}
+<section class="card">
+  <div class="summary-grid">
+    <div><div class="tile-label">{{ t('legal_score') }} (0–5)</div>
+      <div class="tile-value score-big">{{ ev.clarity_score }}</div>
+      <div class="meter" role="img" aria-label="{{ ev.clarity_score }} / 5">{% for i in range(5) %}<span class="{{ 'on' if i < ev.clarity_score }}"></span>{% endfor %}</div></div>
+    <div><div class="tile-label">{{ t('category') }} ({{ t('method_rule') }})</div>
+      <div class="summary-cat">{{ badge(cat_key, cat) }}</div></div>
+    <div><div class="tile-label">{{ t('legal_snapshot') }}</div>
+      <div class="small">{{ 'Wayback' if ev.snapshot.source == 'wayback' else t('current') }} · {{ ev.snapshot.timestamp }} · HTTP {{ ev.snapshot.http_status }}</div>
+      <div class="mono tiny">SHA-256 {{ ev.snapshot.sha256 or '—' }}</div></div>
+  </div>
+
+  <h2>{{ t('legal_signals') }}</h2>
+  {% if signals %}
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th>{{ t('col_score') }}</th><th>{{ t('col_signal') }}</th>{% for f in factor_names %}<th class="c">{{ f }}</th>{% endfor %}<th>{{ t('col_evidence') }}</th></tr></thead>
+    <tbody>{% for s in signals %}<tr><td class="score">{{ s.score }}</td><td>{{ s.label }}</td>
+      {% for v in s.factors %}<td class="c">{{ fv(v) }}</td>{% endfor %}<td class="evidence mono">{{ s.evidence }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>{{ t('legal_no_signals') }}</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ t('legal_claude') }}</h2>
+  {% set v = view or other %}
+  {% if v %}
+    {% if not view %}<p class="note">{{ t('legal_other_lang') }}</p>{% endif %}
+    <div class="legal-head">
+      <span class="strength s-{{ v.evidentiary_strength }}">{{ t('legal_strength') }}: {{ t('strength_' ~ v.evidentiary_strength) }}</span>
+      <span class="muted small">{{ t('clarity') }} {{ v.clarity_score }} · {{ v.model }} · {{ v.created_at }}</span>
+    </div>
+    <p class="headline">{{ v.headline }}</p>
+    {% for para in v.analysis.split('\n\n') %}<p>{{ para }}</p>{% endfor %}
+    <h3>{{ t('legal_factors') }}</h3>
+    <div class="table-scroll"><table class="data">
+      <tbody>{% for f in v.factors %}<tr><td>{{ t('factor_' ~ f.factor) }}</td>
+        <td><span class="assess a-{{ f.assessment }}">{{ t('assess_' ~ f.assessment) }}</span></td><td>{{ f.explanation }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="two-col">
+      <div><h3>{{ t('legal_counter') }}</h3><ul>{% for x in v.counterarguments %}<li>{{ x }}</li>{% endfor %}</ul></div>
+      <div><h3>{{ t('legal_preserve') }}</h3><ul>{% for x in v.evidence_to_preserve %}<li>{{ x }}</li>{% endfor %}</ul></div>
+    </div>
+    <p class="muted small">{{ t('legal_caveats') }}: {{ v.caveats }}</p>
+  {% else %}
+    <p class="muted">{{ t('legal_none_yet') }}</p>
+  {% endif %}
+  {% if claude_ok %}
+  <form method="post" action="{{ url_for('web.site_legal_run', domain=domain) }}?lang={{ lang }}">
+    <input type="hidden" name="period" value="{{ period }}">
+    <button class="btn primary">{{ t('legal_rerun') if view else t('legal_run') }}</button></form>
+  {% else %}<p class="note">{{ t('claude_unavailable') }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

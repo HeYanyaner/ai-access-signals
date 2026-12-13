@@ -4,22 +4,14 @@
 """
 from __future__ import annotations
 
+from . import legal
 from .page_signals import PageSignals, tos_has_ai_clause
-from .robots_parser import RobotsAnalysis, parse_kv_signal
+from .robots_parser import RobotsAnalysis
 from .taxonomy import CLARITY_SCORE, SignalCategory as S
 
 UNAVAILABLE = "unavailable"  # 抓取失败 / 无快照：不属于五类，统计时剔除
 
-NEG = {"n", "no", "false", "0", "disallow", "deny"}
-
-
-def _training_pref_no(a: RobotsAnalysis, ps: PageSignals | None) -> list[str]:
-    hits = []
-    kv = parse_kv_signal(a.content_usage + a.content_signal + ([ps.http_content_usage] if ps and ps.http_content_usage else []))
-    for k, v in kv.items():
-        if any(t in k for t in ("train", "ai-train", "train-ai", "train-genai")) and v in NEG:
-            hits.append(f"{k}={v}")
-    return hits
+_training_pref_no = legal.training_pref_no
 
 
 def _j(xs, n=6) -> str:
@@ -30,8 +22,20 @@ def _r(category, clarity, zh: str, en: str) -> dict:
     return {"category": category, "clarity": clarity, "reason": zh, "reason_en": en}
 
 
-def classify_rule(a: RobotsAnalysis, ps: PageSignals | None = None, fetch_status: int | None = 200) -> dict:
-    """返回 {category, clarity, reason, reason_en}。"""
+def classify_rule(a: RobotsAnalysis, ps: PageSignals | None = None, fetch_status: int | None = 200,
+                  probe: dict | None = None) -> dict:
+    """返回 {category, clarity, reason, reason_en}。
+
+    类别由下面的优先级规则决定；意愿明确度统一由 legal.clarity()（4.3 评分表）给出：
+    取该时间点出现的全部信号中的最高分。
+    """
+    r = _classify(a, ps, fetch_status)
+    if r["category"] != UNAVAILABLE:
+        r["clarity"] = legal.clarity(a, ps, probe)
+    return r
+
+
+def _classify(a: RobotsAnalysis, ps: PageSignals | None, fetch_status: int | None) -> dict:
     # 抓取失败：403/412/5xx/超时/反爬页 —— 不能等同于"没有规则"
     if not a.has_robots and a.status_note.startswith("返回的是 HTML"):
         return _r(UNAVAILABLE, None,
