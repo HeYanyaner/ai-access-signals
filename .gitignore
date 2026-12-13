@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+data/raw/
+data/signals.db
+data/*.log
+.pytest_cache/
+*.pdf

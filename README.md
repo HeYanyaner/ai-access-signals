@@ -1,0 +1,81 @@
+# 中文网站 AI 爬虫信号分析（AI Signals）
+
+一个 Python Web 应用 + 数据流水线：分析任意网站通过 robots.txt 等渠道向 AI 爬虫表达的"允许/拒绝"信号，
+并用 Wayback Machine 历史快照追踪 2022–2026 年的变化。样本为 300 个中文网站（另有 39 个备选）。
+
+## 对 robots 的重点审查
+
+| 问题 | 实现位置 |
+|---|---|
+| (1) 是否有 robots.txt？禁止了哪些路径？ | `robots_parser.py`（RFC 9309：分组、最长匹配、Allow 优先、`*`/`$` 通配；识别软 404 / 反爬页） |
+| (2) 是否点名禁止 AI 爬虫？是否只禁训练、放行搜索？ | `crawlers.py` + `data/ai_crawlers.csv`（48 个爬虫：公司、训练/搜索/实时抓取）；逐个爬虫计算实际效果（含 `*` 继承） |
+| (3) 是否使用 IETF AI 偏好、RSL、llms.txt、AI meta、用户协议禁 AI 条款？ | robots 中的 `Content-Usage` / `Content-Signal` / `License`；`page_signals.py` 处理 llms.txt、meta `noai`、TDMRep、HTTP 402、用户协议句子级检索 |
+
+## 步骤对应
+
+| 步骤 | 内容 | 文件 |
+|---|---|---|
+| 1.1 | 300 个中文网站，19 个行业（新闻、电商、社交、视频、知识问答、政务等） | `data/sites.csv`（`core=1` 为 300 个核心样本，`core=0` 为备选） |
+| 1.2 | 已知 AI 爬虫名单 | `data/ai_crawlers.csv` |
+| 1.3 | 五类信号定义 + 意愿明确度评分 | `ai_signals/taxonomy.py` |
+| 2.1 | 当前 robots.txt、llms.txt、首页 meta、用户协议 | `ai_signals/collect.py::collect_live` |
+| 2.2 | Wayback CDX：每年一份快照（最接近 7 月 1 日，优先 HTTP 200，下载后校验内容） | `ai_signals/collect.py::collect_wayback` |
+| 2.3 | 原始文件按"网站/来源/时间戳"保存 + SHA-256 清单 | `ai_signals/storage.py`，`data/raw/` |
+| 3.1 | robots 解析、AI 爬虫点名判断 | `ai_signals/robots_parser.py` |
+| 3.2 | 不规范写法交给 Claude 解读（结构化输出） | `ai_signals/llm.py::interpret_nonstandard` |
+| 3.3 | Claude 分到五类并给理由 | `ai_signals/llm.py::classify_site` |
+| 4.1 | SQLite + pandas：占比、行业差异、逐年变化 | `ai_signals/analysis.py` |
+| 4.2 | 三个核心问题 | `analysis.q1_* / q2_* / q3_*` |
+
+## 安装
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Claude 凭证（只有第 3.2/3.3 步需要；没有凭证时一切照常运行，只是使用规则基线分类）：
+
+```bash
+ant auth login        # 或者 export ANTHROPIC_API_KEY=...
+```
+
+请在 User-Agent 中写上你的联系方式（礼貌抓取的要求）：
+
+```bash
+export AISIG_CONTACT="mailto:你的邮箱"
+```
+
+## 使用
+
+```bash
+python cli.py init                      # 建库，导入网站与爬虫名单
+python cli.py collect --skip-done       # 采集 300 个网站（当前 + Wayback），可断点续跑；约 2–3 小时
+python cli.py collect --category 新闻    # 只采集一个行业
+python cli.py analyze                   # 从原始文件离线重新解析 + 规则分类（可复现）
+python cli.py classify --skip-done      # Claude 解读与分类（结果按输入哈希缓存）
+python cli.py report                    # 打印统计与三个核心问题
+python cli.py verify                    # 校验所有原始文件的 SHA-256
+streamlit run app.py                    # 打开网页
+```
+
+网页有三个功能：① 输入任意网址，立即给出信号类别、明确度评分和三个审查问题的答案；
+② 查看某网站 2022–2026 的时间线和逐年 robots.txt diff；③ 浏览整体统计与三个核心问题。
+
+## 方法说明（写论文时需要交代的口径）
+
+- **抓取礼貌**：每个网站最多约 6 个请求（robots、llms.txt、llms-full.txt、tdmrep.json、首页、用户协议），
+  同站间隔 1.5 秒，诚实 UA。若 robots.txt 对未点名爬虫整站禁止，本工具不抓首页与用户协议（可用
+  `--ignore-robots-for-pages` 关闭，但会在数据中标明）。因此"白名单"网站的 meta/条款信号会缺失。
+- **抓取失败 ≠ 没有规则**：403/412/5xx/超时记为"无数据"，不计入五类占比。
+- **Wayback**：一次 CDX 查询覆盖 2022–2026；每年按优先级尝试最多 6 份候选快照，跳过反爬验证页、错误 JSON
+  等无效内容（保存为 `robots_invalid`）。2026 年取最接近今天/7 月 1 日的快照。部分网站部分年份没有有效存档，
+  在"数据覆盖"表中列出。
+- **点名的判定**：按 RFC 9309 精确匹配产品名；拼写近似（如 `GPT-Bot`、`ClaudBot`）按意图计入并标记为不规范，
+  交由 Claude 复核。"整站禁止"指任意深层路径被禁止（而不仅是 `/`）。
+- **分类优先级**：③ 付费 > ① 全部禁止 > ② 只禁训练 > ④ 全部允许 > ⑤ 没有规则（详见 `taxonomy.py`，
+  同一套口径写进了 Claude 的提示词）。规则基线与 Claude 的一致性矩阵在报告中输出，可作为 3.4 人工抽查的起点。
+- **Claude**：默认 `claude-opus-5-5`、adaptive thinking、`effort=medium`（可用 `AISIG_MODEL`、`AISIG_EFFORT` 覆盖），
+  开启服务端 refusal fallback；结构化输出由 Pydantic 校验。
+- **样本来源**：`data/sites.csv` 是按行业手工整理的知名中文网站列表，参考站长之家行业排名的常见站点；
+  正式写论文前建议对照站长之家当期排名核对并记录核对日期。
