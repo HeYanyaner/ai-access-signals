@@ -1,49 +1,49 @@
-token,company,country,kind,purpose,notes
-GPTBot,OpenAI,US,ai,training,收集公开网页用于训练 OpenAI 基础模型
-OAI-SearchBot,OpenAI,US,ai,search,ChatGPT 搜索结果索引；不用于训练
-ChatGPT-User,OpenAI,US,ai,user_fetch,用户在 ChatGPT 中触发的实时抓取
-ChatGPT-Agent,OpenAI,US,ai,user_fetch,ChatGPT Agent 代用户浏览
-ClaudeBot,Anthropic,US,ai,training,收集公开网页用于训练 Claude 模型
-anthropic-ai,Anthropic,US,ai,training,Anthropic 旧版训练爬虫标识（已弃用但常见于 robots.txt）
-Claude-Web,Anthropic,US,ai,training,Anthropic 旧版标识（已弃用但常见于 robots.txt）
-Claude-SearchBot,Anthropic,US,ai,search,Claude 搜索结果索引
-Claude-User,Anthropic,US,ai,user_fetch,用户在 Claude 中触发的实时抓取
-Google-Extended,Google,US,ai,training,robots 控制令牌：是否允许 Gemini/Vertex 训练与 grounding；不影响 Google 搜索
-GoogleOther,Google,US,ai,mixed,Google 内部研发等非搜索用途的通用爬虫
-Google-CloudVertexBot,Google,US,ai,user_fetch,Vertex AI Agent 代网站所有者抓取
-Applebot-Extended,Apple,US,ai,training,robots 控制令牌：是否允许 Apple 生成式模型训练
-CCBot,Common Crawl,US,ai,training,Common Crawl 公共语料库，被大量大模型用作训练数据
-PerplexityBot,Perplexity,US,ai,search,Perplexity 答案引擎索引
-Perplexity-User,Perplexity,US,ai,user_fetch,用户在 Perplexity 中触发的实时抓取
-Meta-ExternalAgent,Meta,US,ai,training,Meta AI 训练与产品改进
-Meta-ExternalFetcher,Meta,US,ai,user_fetch,Meta AI 代用户实时抓取
-FacebookBot,Meta,US,ai,training,Meta 语音/语言模型训练（旧）
-Amazonbot,Amazon,US,ai,mixed,Alexa 问答与可能的模型训练
-cohere-ai,Cohere,CA,ai,training,Cohere 模型数据收集
-cohere-training-data-crawler,Cohere,CA,ai,training,Cohere 训练数据爬虫
-Diffbot,Diffbot,US,ai,training,结构化网页数据，常被出售用于 AI 训练
-omgili,Webz.io,IL,ai,training,Webz.io 数据集（出售给 AI 训练）
-omgilibot,Webz.io,IL,ai,training,Webz.io 数据集（出售给 AI 训练）
-Webzio-Extended,Webz.io,IL,ai,training,Webz.io 的 AI 训练控制令牌
-ImagesiftBot,ImageSift,US,ai,training,图像数据抓取
-AI2Bot,Allen Institute for AI,US,ai,training,开放模型训练语料
-Ai2Bot-Dolma,Allen Institute for AI,US,ai,training,Dolma 开放训练语料
-Timpibot,Timpi,UK,ai,training,去中心化搜索/AI 训练数据
-img2dataset,(开源工具),-,ai,training,开源批量下载图像-文本对的训练数据工具
-YouBot,You.com,US,ai,search,You.com AI 搜索
-DuckAssistBot,DuckDuckGo,US,ai,search,DuckAssist 答案抓取
-MistralAI-User,Mistral AI,FR,ai,user_fetch,Le Chat 代用户实时抓取
-Bytespider,字节跳动 ByteDance,CN,ai,training,字节跳动爬虫，普遍被认为用于豆包等大模型训练
-TikTokSpider,字节跳动 ByteDance,CN,ai,mixed,字节跳动另一爬虫标识
-ChatGLM-Spider,智谱AI Zhipu,CN,ai,training,智谱清言/GLM 模型数据收集
-PanguBot,华为 Huawei,CN,ai,training,华为盘古大模型训练数据
-PetalBot,华为 Huawei,CN,search,search,华为花瓣搜索（传统搜索）
-Baiduspider,百度 Baidu,CN,search,search,百度传统搜索爬虫（同时服务文心等产品，但未公开单独训练标识）
-Sogou web spider,搜狗 Sogou,CN,search,search,搜狗传统搜索
-360Spider,奇虎360,CN,search,search,360 传统搜索
-YisouSpider,阿里巴巴 神马搜索,CN,search,search,神马搜索（UC/夸克）
-Googlebot,Google,US,search,search,Google 传统搜索
-Bingbot,Microsoft,US,search,search,Bing 传统搜索（同时为 Copilot 提供 grounding）
-Applebot,Apple,US,search,search,Siri/Spotlight 搜索
-DuckDuckBot,DuckDuckGo,US,search,search,DuckDuckGo 传统搜索
-YandexBot,Yandex,RU,search,search,Yandex 传统搜索
+token,company,country,kind,purpose,notes,notes_en
+GPTBot,OpenAI,US,ai,training,收集公开网页用于训练 OpenAI 基础模型,Collects public web pages to train OpenAI foundation models
+OAI-SearchBot,OpenAI,US,ai,search,ChatGPT 搜索结果索引；不用于训练,Indexes results for ChatGPT search; not used for training
+ChatGPT-User,OpenAI,US,ai,user_fetch,用户在 ChatGPT 中触发的实时抓取,Real-time fetches triggered by users in ChatGPT
+ChatGPT-Agent,OpenAI,US,ai,user_fetch,ChatGPT Agent 代用户浏览,ChatGPT Agent browsing on a user's behalf
+ClaudeBot,Anthropic,US,ai,training,收集公开网页用于训练 Claude 模型,Collects public web pages to train Claude models
+anthropic-ai,Anthropic,US,ai,training,Anthropic 旧版训练爬虫标识（已弃用但常见于 robots.txt）,Legacy Anthropic training token (deprecated but common in robots.txt)
+Claude-Web,Anthropic,US,ai,training,Anthropic 旧版标识（已弃用但常见于 robots.txt）,Legacy Anthropic token (deprecated but common in robots.txt)
+Claude-SearchBot,Anthropic,US,ai,search,Claude 搜索结果索引,Indexes results for Claude search
+Claude-User,Anthropic,US,ai,user_fetch,用户在 Claude 中触发的实时抓取,Real-time fetches triggered by users in Claude
+Google-Extended,Google,US,ai,training,robots 控制令牌：是否允许 Gemini/Vertex 训练与 grounding；不影响 Google 搜索,robots control token for Gemini/Vertex training and grounding; does not affect Google Search
+GoogleOther,Google,US,ai,mixed,Google 内部研发等非搜索用途的通用爬虫,Google general-purpose crawler for non-search uses such as R&D
+Google-CloudVertexBot,Google,US,ai,user_fetch,Vertex AI Agent 代网站所有者抓取,Fetches on behalf of site owners for Vertex AI Agents
+Applebot-Extended,Apple,US,ai,training,robots 控制令牌：是否允许 Apple 生成式模型训练,robots control token for Apple generative-model training
+CCBot,Common Crawl,US,ai,training,Common Crawl 公共语料库，被大量大模型用作训练数据,"Common Crawl public corpus, widely used as LLM training data"
+PerplexityBot,Perplexity,US,ai,search,Perplexity 答案引擎索引,Perplexity answer-engine index
+Perplexity-User,Perplexity,US,ai,user_fetch,用户在 Perplexity 中触发的实时抓取,Real-time fetches triggered by users in Perplexity
+Meta-ExternalAgent,Meta,US,ai,training,Meta AI 训练与产品改进,Meta AI training and product improvement
+Meta-ExternalFetcher,Meta,US,ai,user_fetch,Meta AI 代用户实时抓取,Meta AI real-time fetches on a user's behalf
+FacebookBot,Meta,US,ai,training,Meta 语音/语言模型训练（旧）,Meta speech/language model training (legacy)
+Amazonbot,Amazon,US,ai,mixed,Alexa 问答与可能的模型训练,Alexa question answering and possibly model training
+cohere-ai,Cohere,CA,ai,training,Cohere 模型数据收集,Cohere model data collection
+cohere-training-data-crawler,Cohere,CA,ai,training,Cohere 训练数据爬虫,Cohere training-data crawler
+Diffbot,Diffbot,US,ai,training,结构化网页数据，常被出售用于 AI 训练,"Structured web data, often sold for AI training"
+omgili,Webz.io,IL,ai,training,Webz.io 数据集（出售给 AI 训练）,Webz.io datasets (sold for AI training)
+omgilibot,Webz.io,IL,ai,training,Webz.io 数据集（出售给 AI 训练）,Webz.io datasets (sold for AI training)
+Webzio-Extended,Webz.io,IL,ai,training,Webz.io 的 AI 训练控制令牌,Webz.io control token for AI training
+ImagesiftBot,ImageSift,US,ai,training,图像数据抓取,Image data collection
+AI2Bot,Allen Institute for AI,US,ai,training,开放模型训练语料,Training corpora for open models
+Ai2Bot-Dolma,Allen Institute for AI,US,ai,training,Dolma 开放训练语料,Dolma open training corpus
+Timpibot,Timpi,UK,ai,training,去中心化搜索/AI 训练数据,Decentralized search / AI training data
+img2dataset,(开源工具),-,ai,training,开源批量下载图像-文本对的训练数据工具,Open-source tool for bulk image-text training data
+YouBot,You.com,US,ai,search,You.com AI 搜索,You.com AI search
+DuckAssistBot,DuckDuckGo,US,ai,search,DuckAssist 答案抓取,DuckAssist answer fetching
+MistralAI-User,Mistral AI,FR,ai,user_fetch,Le Chat 代用户实时抓取,Le Chat real-time fetches on a user's behalf
+Bytespider,字节跳动 ByteDance,CN,ai,training,字节跳动爬虫，普遍被认为用于豆包等大模型训练,"ByteDance crawler, widely believed to feed Doubao and other LLMs"
+TikTokSpider,字节跳动 ByteDance,CN,ai,mixed,字节跳动另一爬虫标识,Another ByteDance crawler token
+ChatGLM-Spider,智谱AI Zhipu,CN,ai,training,智谱清言/GLM 模型数据收集,Zhipu ChatGLM / GLM model data collection
+PanguBot,华为 Huawei,CN,ai,training,华为盘古大模型训练数据,Training data for Huawei's Pangu models
+PetalBot,华为 Huawei,CN,search,search,华为花瓣搜索（传统搜索）,Huawei Petal Search (traditional search)
+Baiduspider,百度 Baidu,CN,search,search,百度传统搜索爬虫（同时服务文心等产品，但未公开单独训练标识）,Baidu traditional search (also serves ERNIE products; no separate training token published)
+Sogou web spider,搜狗 Sogou,CN,search,search,搜狗传统搜索,Sogou traditional search
+360Spider,奇虎360,CN,search,search,360 传统搜索,360 traditional search
+YisouSpider,阿里巴巴 神马搜索,CN,search,search,神马搜索（UC/夸克）,Shenma search (UC / Quark)
+Googlebot,Google,US,search,search,Google 传统搜索,Google traditional search
+Bingbot,Microsoft,US,search,search,Bing 传统搜索（同时为 Copilot 提供 grounding）,Bing traditional search (also grounds Copilot)
+Applebot,Apple,US,search,search,Siri/Spotlight 搜索,Siri / Spotlight search
+DuckDuckBot,DuckDuckGo,US,search,search,DuckDuckGo 传统搜索,DuckDuckGo traditional search
+YandexBot,Yandex,RU,search,search,Yandex 传统搜索,Yandex traditional search

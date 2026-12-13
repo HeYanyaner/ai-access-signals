@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block content %}
+<section class="hero">
+  <h1>{{ t('hero_title') }}</h1>
+  <p class="lead">{{ t('hero_text') }}</p>
+  <form class="lookup" method="post" action="{{ url_for('web.lookup') }}?lang={{ lang }}">
+    <div class="lookup-row">
+      <input type="text" name="q" required autofocus autocomplete="off" spellcheck="false"
+             placeholder="{{ t('input_placeholder') }}" aria-label="URL">
+      <button type="submit" class="btn primary">{{ t('analyze') }}</button>
+    </div>
+    <div class="lookup-opts">
+      <label><input type="checkbox" name="wayback" value="1" checked> {{ t('opt_wayback') }}</label>
+      <label><input type="checkbox" name="refresh" value="1"> {{ t('opt_refresh') }}</label>
+    </div>
+    {% if error %}<p class="alert error">{{ t(error) }}</p>{% endif %}
+  </form>
+</section>
+
+<section>
+  <h2>{{ t('dataset_summary') }}</h2>
+  <div class="tiles">
+    <div class="tile"><div class="tile-label">{{ t('sites_collected') }}</div><div class="tile-value">{{ stats.n_sites }}</div></div>
+    <div class="tile"><div class="tile-label">{{ t('sample_size') }}</div><div class="tile-value">{{ stats.n_core }}</div></div>
+    <div class="tile"><div class="tile-label">{{ t('ai_named_now') }}</div><div class="tile-value">{{ stats.pct_ai }}</div></div>
+    <div class="tile"><div class="tile-label">{{ t('new_signal_sites') }}</div><div class="tile-value">{{ stats.new_signals }}</div></div>
+  </div>
+</section>
+
+{% if recent %}
+<section>
+  <h2>{{ t('recent') }}</h2>
+  <ul class="recent">
+    {% for r in recent %}
+    <li><a href="{{ url_for('web.site', domain=r.domain) }}"><span class="recent-name">{{ r.name }}</span>
+      <span class="muted mono">{{ r.domain }}</span></a>{{ badge(r.category, cat_label(r.category)) }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

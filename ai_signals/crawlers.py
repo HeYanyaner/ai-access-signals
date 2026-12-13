@@ -18,6 +18,7 @@ class Crawler:
     kind: str      # ai | search（传统搜索引擎）
     purpose: str   # training | search | user_fetch | mixed
     notes: str
+    notes_en: str = ""
 
     @property
     def is_ai(self) -> bool:

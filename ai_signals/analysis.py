@@ -27,13 +27,16 @@ def final_labels(con, prefer="claude") -> pd.DataFrame:
     f = load_frames(con)
     cls = f["cls"]
     if cls.empty:
-        return pd.DataFrame(columns=["domain", "period", "category", "method", "name", "industry", "label"])
+        return pd.DataFrame(columns=["domain", "name", "industry", "core", "period", "category", "label", "method",
+                                     "clarity", "reason", "reason_en", "confidence"])
     cls["rank"] = (cls["method"] != prefer).astype(int)
     best = cls.sort_values("rank").drop_duplicates(["domain", "period"])
     df = best.merge(f["sites"].rename(columns={"category": "industry"}), on="domain", how="left")
     df["label"] = df["category"].map(lambda c: CATEGORY_LABELS.get(SignalCategory(c)) if c != UNAVAILABLE else "无数据")
+    if "reason_en" not in df.columns:
+        df["reason_en"] = None
     return df[["domain", "name", "industry", "core", "period", "category", "label", "method", "clarity", "reason",
-               "confidence"]]
+               "reason_en", "confidence"]]
 
 
 def category_share(df: pd.DataFrame) -> pd.DataFrame:

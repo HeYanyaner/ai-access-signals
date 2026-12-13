@@ -38,6 +38,7 @@ class NonstandardInterpretation(BaseModel):
     expresses_ai_refusal: bool = Field(description="整体上是否表达了拒绝 AI 爬取/训练的意愿")
     expresses_paid_or_license: bool = Field(description="是否表达了'授权/付费后可用'")
     summary: str = Field(description="一句话总结（中文）")
+    summary_en: str = Field(description="The same one-sentence summary in English")
 
 
 class SiteClassification(BaseModel):
@@ -45,6 +46,7 @@ class SiteClassification(BaseModel):
     clarity_score: int = Field(description="意愿明确度 0-5：5=点名禁止 AI 训练/许可条款，3=笼统整站禁止，1=路径级限制，0=无规则")
     confidence: float = Field(description="0-1 之间的置信度")
     reason: str = Field(description="2-4 句中文理由，引用具体证据")
+    reason_en: str = Field(description="The same reason in English (2-4 sentences)")
     key_evidence: list[str] = Field(description="最关键的 1-5 条原文证据（robots 行、meta、条款句子）")
 
 

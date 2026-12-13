@@ -133,9 +133,9 @@ def _store_period(con, domain, period, ts, sha, analysis, ps: PageSignals | None
          int(bool(analysis.content_signal)), int(bool(analysis.rsl_license)), int(analysis.needs_llm),
          json.dumps(d, ensure_ascii=False)))
     rule = classify_rule(analysis, ps, status)
-    con.execute("INSERT OR REPLACE INTO classifications VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (domain, period, "rule", rule["category"], rule["clarity"], rule["reason"], None, None, sha,
-                 storage.now_iso()))
+    storage.upsert_classification(con, domain=domain, period=period, method="rule", category=rule["category"],
+                                  clarity=rule["clarity"], reason=rule["reason"], reason_en=rule["reason_en"],
+                                  input_sha256=sha)
     return rule
 
 
@@ -154,9 +154,9 @@ def analyze_site(con, domain: str) -> dict:
     for y, snap in build_wayback(con, domain).items():
         if snap.get("missing"):
             if snap.get("cdx_done"):
-                con.execute("INSERT OR REPLACE INTO classifications VALUES (?,?,?,?,?,?,?,?,?,?)",
-                            (domain, str(y), "rule", UNAVAILABLE, None, "Wayback 无该年快照", None, None, "",
-                             storage.now_iso()))
+                storage.upsert_classification(con, domain=domain, period=str(y), method="rule",
+                                              category=UNAVAILABLE, clarity=None, reason="Wayback 无该年有效快照",
+                                              reason_en="No valid Wayback snapshot for this year")
             continue
         res[str(y)] = _store_period(con, domain, str(y), snap["ts"], snap["sha256"], snap["analysis"], None,
                                     snap["status"])
@@ -181,7 +181,9 @@ def collect_site(con, domain: str, *, live=True, wayback=True, respect_robots=Tr
 
 # ------------------------------------------------------------------ Claude 分类
 
-def claude_classify_site(con, domain: str, periods: list[str] | None = None, force_interpret=False) -> dict:
+def claude_classify_site(con, domain: str, periods: list[str] | None = None, force_interpret=False,
+                         progress=None) -> dict:
+    """progress: 可选回调 progress(period, i, n)，供网页显示进度。"""
     out = {}
     live = build_live(con, domain)
     way = build_wayback(con, domain)
@@ -191,9 +193,10 @@ def claude_classify_site(con, domain: str, periods: list[str] | None = None, for
     for y, s in way.items():
         if not s.get("missing"):
             items.append((str(y), s["text"], s["status"], s["analysis"], None, s["sha256"]))
-    for period, text, status, analysis, ps, sha in items:
-        if periods and period not in periods:
-            continue
+    items = [it for it in items if not periods or it[0] in periods]
+    for i, (period, text, status, analysis, ps, sha) in enumerate(items, 1):
+        if progress:
+            progress(period, i, len(items))
         rule = classify_rule(analysis, ps, status)
         if rule["category"] == UNAVAILABLE:
             continue  # 抓取失败的不送 Claude
@@ -204,10 +207,12 @@ def claude_classify_site(con, domain: str, periods: list[str] | None = None, for
         result, key = llm.classify_site(con, domain=domain, period=period, robots_text=text, analysis=ad,
                                         page_signals=ps.to_dict() if ps else None, interpretation=interp,
                                         rule_result=rule)
-        con.execute("INSERT OR REPLACE INTO classifications VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (domain, period, "claude", result.category, result.clarity_score,
-                     result.reason + ("\n证据：" + " | ".join(result.key_evidence) if result.key_evidence else ""),
-                     result.confidence, llm.CLAUDE_MODEL, key, storage.now_iso()))
+        ev = " | ".join(result.key_evidence)
+        storage.upsert_classification(
+            con, domain=domain, period=period, method="claude", category=result.category,
+            clarity=result.clarity_score, reason=result.reason + (f"\n证据：{ev}" if ev else ""),
+            reason_en=result.reason_en + (f"\nEvidence: {ev}" if ev else ""), confidence=result.confidence,
+            model=llm.CLAUDE_MODEL, input_sha256=key, interpretation=interp)
         con.commit()
         out[period] = {"category": result.category, "interpretation": interp, **result.model_dump()}
     return out

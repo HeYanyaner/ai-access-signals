@@ -1,6 +1,6 @@
 # 中文网站 AI 爬虫信号分析（AI Signals）
 
-一个 Python Web 应用 + 数据流水线：分析任意网站通过 robots.txt 等渠道向 AI 爬虫表达的"允许/拒绝"信号，
+一个 Python Web 应用（Flask，中英文双语）+ 数据流水线：分析任意网站通过 robots.txt 等渠道向 AI 爬虫表达的"允许/拒绝"信号，
 并用 Wayback Machine 历史快照追踪 2022–2026 年的变化。样本为 300 个中文网站（另有 39 个备选）。
 
 ## 对 robots 的重点审查
@@ -56,11 +56,24 @@ python cli.py analyze                   # 从原始文件离线重新解析 + �
 python cli.py classify --skip-done      # Claude 解读与分类（结果按输入哈希缓存）
 python cli.py report                    # 打印统计与三个核心问题
 python cli.py verify                    # 校验所有原始文件的 SHA-256
-streamlit run app.py                    # 打开网页
+python app.py                           # 打开网页 http://127.0.0.1:5000（--port 可改端口）
 ```
 
-网页有三个功能：① 输入任意网址，立即给出信号类别、明确度评分和三个审查问题的答案；
-② 查看某网站 2022–2026 的时间线和逐年 robots.txt diff；③ 浏览整体统计与三个核心问题。
+## 网页（版本 2：Flask + 中英文切换）
+
+右上角可在 **中文 / English** 之间切换（记在 cookie 里，也可用 `?lang=en`）。页面：
+
+| 网址 | 内容 |
+|---|---|
+| `/` | 查询：输入任意网址；后台抓取并显示进度，完成后跳转到详情页；数据集概览与最近分析的网站 |
+| `/site/<域名>` | 网站详情：信号类别、明确度、三个审查问题、新型信号证据、2022–2026 时间线图、逐年 robots.txt diff、原文与哈希；可一键让 Claude 解读并分类 |
+| `/sites` | 已采集网站一览（按行业筛选，每年一个类别徽章） |
+| `/stats` | 整体统计：五类占比图、行业差异、三个核心问题、规则 vs Claude 一致性、CSV 下载 |
+| `/method` | 五类定义与已知 AI 爬虫名单 |
+
+实现：`webapp/`（`views.py` 路由、`i18n.py` 双语文字、`jobs.py` 后台任务、`templates/` 页面、`static/` 样式与脚本）。
+Chart.js 已放在 `webapp/static/vendor/`，不依赖外部 CDN。规则分类与 Claude 分类都同时输出中文和英文理由。
+单站查询会拒绝内网 / 本机地址（防止 SSRF）。
 
 ## 方法说明（写论文时需要交代的口径）
 

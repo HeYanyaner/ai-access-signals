@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{{ 'en' if lang == 'en' else 'zh-CN' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ t('brand') }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23257de0'/><path d='M9 22l7-12 7 12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="{{ url_for('web.index') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l7-12 7 12" stroke="var(--surface)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span>
+        <span class="brand-name">{{ t('brand') }}</span>
+        <span class="brand-sub">{{ t('brand_sub') }}</span>
+      </span>
+    </a>
+    <nav class="nav">
+      {% set ep = request.endpoint %}
+      <a href="{{ url_for('web.index') }}" class="{{ 'active' if ep in ('web.index','web.site','web.job_page') }}">{{ t('nav_lookup') }}</a>
+      <a href="{{ url_for('web.sites') }}" class="{{ 'active' if ep == 'web.sites' }}">{{ t('nav_sites') }}</a>
+      <a href="{{ url_for('web.stats') }}" class="{{ 'active' if ep == 'web.stats' }}">{{ t('nav_stats') }}</a>
+      <a href="{{ url_for('web.method') }}" class="{{ 'active' if ep == 'web.method' }}">{{ t('nav_method') }}</a>
+      <a href="{{ switch_url() }}" class="lang-switch" title="Language / 语言">{{ t('lang_switch') }}</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer wrap">{{ t('footer') }}</footer>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

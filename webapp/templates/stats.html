@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros.html" import table %}
+{% block title %}{{ t('stats_title') }} · {{ t('brand') }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <h1>{{ t('stats_title') }}</h1>
+  {% if not empty %}
+  <div class="seg">
+    <a href="?lang={{ lang }}" class="{{ 'on' if not include_all }}">{{ t('core_only') }}</a>
+    <a href="?lang={{ lang }}&all=1" class="{{ 'on' if include_all }}">{{ t('show_all') }}</a>
+  </div>
+  {% endif %}
+</section>
+{% if empty %}<p class="card">{{ t('no_stats') }}</p>{% else %}
+<p class="muted">{{ t('stats_note', n=n_sites) }}</p>
+
+<section class="card">
+  <h2>{{ t('share_by_period') }}</h2>
+  <div class="chart-box"><canvas id="share-chart" aria-label="{{ t('share_by_period') }}"></canvas></div>
+  {{ table(share) }}
+  <details><summary>{{ t('coverage') }}</summary>{{ table(cov) }}</details>
+</section>
+
+<section class="card">
+  <h2>{{ t('by_industry') }}</h2>
+  {{ table(industry) }}
+</section>
+
+<h2 class="section-title">{{ t('three_questions') }}</h2>
+<section class="card">
+  <h3>{{ t('rq1') }}</h3>
+  <p class="muted small">{{ t('rq1_note') }}</p>
+  {% if line.series %}<div class="chart-box"><canvas id="q1-chart" aria-label="{{ t('rq1') }}"></canvas></div>{% endif %}
+  {{ table(q1) }}
+  <div class="two-col">
+    <div><h4>{{ t('first_year') }}</h4>{{ table(first_year) }}</div>
+    <div><h4>{{ t('top_bots') }}</h4>{{ table(top_bots) }}</div>
+  </div>
+</section>
+<section class="card">
+  <h3>{{ t('rq2') }}</h3>
+  {{ table(q2) }}
+</section>
+<section class="card">
+  <h3>{{ t('rq3') }} <span class="muted">(n={{ q3_n }})</span></h3>
+  {{ table(q3) }}
+</section>
+{% if agreement.rows %}
+<section class="card">
+  <h3>{{ t('agreement') }}</h3>
+  {{ table(agreement) }}
+</section>
+{% endif %}
+<p><a class="btn" href="{{ url_for('web.stats_csv') }}">{{ t('download_csv') }}</a></p>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if not empty %}<script>
+AISig.shareChart("share-chart", {{ bar|tojson }});
+{% if line.series %}AISig.lineChart("q1-chart", {{ line|tojson }});{% endif %}
+</script>{% endif %}{% endblock %}

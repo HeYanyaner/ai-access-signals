@@ -1,0 +1,16 @@
+{% macro badge(cat, label) -%}
+<span class="badge cat-{{ cat or 'none' }}">{{ label }}</span>
+{%- endmacro %}
+
+{% macro table(tbl, cls='') -%}
+{% if tbl.rows %}
+<div class="table-scroll">
+<table class="data {{ cls }}">
+  <thead><tr>{% for c in tbl.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in tbl.rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">—</p>{% endif %}
+{%- endmacro %}

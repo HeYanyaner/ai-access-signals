@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block title %}{{ name }} · {{ t('brand') }}{% endblock %}
+{% block content %}
+{% if not live %}
+<section class="card"><h1 class="mono">{{ domain }}</h1><p>{{ t('no_data_site') }}</p>
+  <form method="post" action="{{ url_for('web.lookup') }}?lang={{ lang }}"><input type="hidden" name="q" value="{{ domain }}">
+  <input type="hidden" name="wayback" value="1"><button class="btn primary">{{ t('analyze') }}</button></form></section>
+{% else %}
+<section class="site-head">
+  <div>
+    <h1>{{ name }} <span class="muted mono h-domain">{{ domain }}</span></h1>
+    {% if industry %}<p class="muted">{{ tr(industry) }}</p>{% endif %}
+  </div>
+  <div class="site-actions">
+    <form method="post" action="{{ url_for('web.lookup') }}?lang={{ lang }}">
+      <input type="hidden" name="q" value="{{ domain }}"><input type="hidden" name="wayback" value="1">
+      <input type="hidden" name="refresh" value="1"><button class="btn">{{ t('refresh') }}</button>
+    </form>
+    {% if claude_ok %}
+    <form method="post" action="{{ url_for('web.site_claude', domain=domain) }}?lang={{ lang }}">
+      <button class="btn primary">{{ t('claude_run') }}</button></form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="summary card">
+  <div class="summary-grid">
+    <div><div class="tile-label">{{ t('current_category') }}</div>
+      <div class="summary-cat">{{ badge(final.category if final else None, final_label) }}</div></div>
+    <div><div class="tile-label">{{ t('clarity') }} (0–5)</div>
+      <div class="tile-value">{{ final.clarity if final and final.clarity is not none else '—' }}</div></div>
+    <div><div class="tile-label">{{ t('method') }}</div>
+      <div class="tile-value small">{{ t('method_claude') if final and final.method == 'claude' else t('method_rule') }}
+        {% if final and final.confidence %}<span class="muted"> · {{ t('confidence') }} {{ '%.2f'|format(final.confidence) }}</span>{% endif %}</div></div>
+  </div>
+  <p class="reason">{{ final_reason }}</p>
+  {% if not claude_ok %}<p class="note">{{ t('claude_unavailable') }}</p>{% endif %}
+</section>
+
+{% if interp %}
+<details class="card" open>
+  <summary><h2>{{ t('claude_interp') }}</h2></summary>
+  <p>{{ interp.summary_en if lang == 'en' and interp.summary_en else interp.summary }}</p>
+  {% if interp.corrections %}<h3>{{ t('corrections') }}</h3><ul>{% for x in interp.corrections %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% if interp.comment_meanings %}<h3>{{ t('comment_meanings') }}</h3><ul>{% for x in interp.comment_meanings %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+</details>
+{% endif %}
+
+<section class="card">
+  <h2>{{ t('q1') }}</h2>
+  {% if a.has_robots %}
+    <p>{{ t('robots_yes', lines=a.n_lines, groups=a.n_groups) }}
+      <strong>{{ t('wildcard_block') if a.wildcard_blocks_all else t('wildcard_ok') }}</strong>{% if a.whitelist_style %} — {{ t('whitelist') }}{% endif %}.</p>
+    {% if a.wildcard_disallowed_paths %}
+      <p class="muted">{{ t('blocked_paths') }}:</p>
+      <div class="chips">{% for p in a.wildcard_disallowed_paths[:60] %}<code>{{ p }}</code>{% endfor %}
+        {% if a.wildcard_disallowed_paths|length > 60 %}<span class="muted">+{{ a.wildcard_disallowed_paths|length - 60 }}</span>{% endif %}</div>
+    {% endif %}
+  {% else %}
+    <p>{{ t('robots_no', status=live.status or '—') }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ t('q2') }}</h2>
+  <div class="tiles compact">
+    <div class="tile"><div class="tile-label">{{ t('training_blocked') }}</div><div class="tile-value">{{ n_train[0] }} / {{ n_train[1] }}</div></div>
+    <div class="tile"><div class="tile-label">{{ t('search_blocked') }}</div><div class="tile-value">{{ n_search[0] }} / {{ n_search[1] }}</div></div>
+    <div class="tile"><div class="tile-label">{{ t('train_not_search') }}</div><div class="tile-value">{{ t('yes') if a.blocks_training_allows_search else t('no') }}</div></div>
+  </div>
+  <p class="muted small">{{ t('inherit_note') }}</p>
+  {% if named %}
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th>{{ t('col_crawler') }}</th><th>{{ t('col_written') }}</th><th>{{ t('col_company') }}</th>
+      <th>{{ t('col_purpose') }}</th><th>{{ t('col_effect') }}</th><th>{{ t('col_fuzzy') }}</th></tr></thead>
+    <tbody>{% for n in named %}<tr><td class="mono">{{ n.token }}</td><td class="mono">{{ n.as_written }}</td><td>{{ n.company }}</td>
+      <td>{{ n.purpose }}</td><td><span class="eff {{ n.effect }}">{{ t(n.effect) }}</span></td><td>{{ t('yes') if n.fuzzy else '' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>{{ t('no_named_ai') }}</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ t('q3') }}</h2>
+  <div class="table-scroll"><table class="data signals">
+    <thead><tr><th>{{ t('col_signal') }}</th><th>{{ t('col_present') }}</th><th>{{ t('col_evidence') }}</th></tr></thead>
+    <tbody>{% for s in signals %}<tr class="{{ 'hit' if s.present }}"><td>{{ t(s.key) }}</td>
+      <td>{% if s.present %}<span class="dot yes" aria-label="{{ t('yes') }}"></span>{{ t('yes') }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="evidence">{{ s.evidence }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if ps.homepage_skipped %}<p class="note">{{ t('homepage_skipped') }}</p>{% endif %}
+  {% if ps.tos_url %}<p class="muted small">{{ t('tos_link') }}: <a href="{{ ps.tos_url }}" rel="noopener noreferrer" target="_blank">{{ ps.tos_url }}</a> (HTTP {{ ps.tos_status }})</p>{% endif %}
+  {% if nonstandard %}<p class="alert warn">{{ t('nonstandard_warn') }} <span class="mono">{{ nonstandard|join('; ') }}</span></p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ t('timeline') }}</h2>
+  {% if chart.points %}<div class="chart-box short"><canvas id="timeline-chart" aria-label="{{ t('timeline') }}"></canvas></div>{% endif %}
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th>{{ t('period') }}</th><th>{{ t('category') }}</th><th>{{ t('method') }}</th><th>{{ t('clarity') }}</th><th>{{ t('reason') }}</th></tr></thead>
+    <tbody>{% for r in timeline %}<tr><td>{{ r.period_label }}</td><td>{{ badge(r.category, r.label) }}</td>
+      <td>{{ t('method_claude') if r.method == 'claude' else t('method_rule') }}</td><td>{{ r.clarity }}</td><td class="reason-cell">{{ r.reason }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ t('diffs') }}</h2>
+  {% for d in diffs %}
+  <details class="diff"><summary>{{ d.from }} → {{ d.to }} · <span class="muted">{{ t('no_change') if d.n == 0 else t('lines_changed', n=d.n) }}</span></summary>
+    {% if d.n %}<pre class="code diff-body">{% for line in d.text.split('\n') %}<span class="{{ 'add' if line.startswith('+') and not line.startswith('+++') else ('del' if line.startswith('-') and not line.startswith('---') else '') }}">{{ line }}</span>
+{% endfor %}</pre>{% endif %}
+  </details>
+  {% endfor %}
+</section>
+
+<details class="card">
+  <summary><h2>{{ t('raw_robots') }}</h2></summary>
+  <p class="muted small">{{ t('fetched_at') }} {{ live.ts }} UTC · SHA-256 <span class="mono">{{ live.sha256 or '—' }}</span>
+    · <a href="{{ url_for('web.site_raw_robots', domain=domain) }}">robots.txt</a></p>
+  <pre class="code">{{ live.text or t('none') }}</pre>
+</details>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if live and chart.points %}<script>AISig.timelineChart("timeline-chart", {{ chart|tojson }});</script>{% endif %}{% endblock %}

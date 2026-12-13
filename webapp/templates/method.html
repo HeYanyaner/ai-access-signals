@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block title %}{{ t('method_title') }} · {{ t('brand') }}{% endblock %}
+{% block content %}
+<section class="page-head"><h1>{{ t('method_title') }}</h1></section>
+<section class="card">
+  <h2>{{ t('categories') }}</h2>
+  <dl class="cats">
+    {% for c in cats %}<dt>{{ badge(c.key, c.label) }}</dt><dd>{{ c.desc }}</dd>{% endfor %}
+  </dl>
+</section>
+<section class="card">
+  <h2>{{ t('crawler_list') }} <span class="muted">({{ crawlers|length }})</span></h2>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th>{{ t('col_crawler') }}</th><th>{{ t('col_company') }}</th><th>{{ t('col_kind') }}</th><th>{{ t('col_purpose') }}</th><th>{{ t('col_notes') }}</th></tr></thead>
+    <tbody>{% for c in crawlers %}<tr><td class="mono">{{ c.token }}</td><td>{{ c.company }}</td>
+      <td>{{ t('kind_ai') if c.kind == 'ai' else t('kind_search') }}</td><td>{{ c.purpose }}</td><td>{{ c.notes }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

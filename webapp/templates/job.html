@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ t('job_title') }} {{ job.domain }}{% endblock %}
+{% block content %}
+<section class="card job" id="job" data-api="{{ url_for('web.job_api', job_id=job.id) }}?lang={{ lang }}">
+  <h1>{{ t('job_title') }} <span class="mono">{{ job.domain }}</span></h1>
+  <p class="muted" id="job-msg">{{ t('job_wait') }}</p>
+  <ol class="steps" id="job-steps"></ol>
+  <p class="alert error" id="job-error" hidden></p>
+  <p id="job-back" hidden><a class="btn" href="{{ url_for('web.index') }}">{{ t('job_back') }}</a></p>
+</section>
+{% endblock %}
+{% block scripts %}<script>AISig.pollJob({failed: {{ t('job_failed')|tojson }}});</script>{% endblock %}

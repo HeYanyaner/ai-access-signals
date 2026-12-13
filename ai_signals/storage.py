@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .config import DB_PATH, RAW_DIR
+from . import config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sites (
@@ -50,9 +50,27 @@ CREATE TABLE IF NOT EXISTS llm_interpretations (
 CREATE TABLE IF NOT EXISTS classifications (
     domain TEXT, period TEXT, method TEXT, category TEXT, clarity INTEGER,
     reason TEXT, confidence REAL, model TEXT, input_sha256 TEXT, created_at TEXT,
+    reason_en TEXT, interpretation TEXT,
     PRIMARY KEY (domain, period, method)
 );
 """
+
+# 旧库（版本 1）迁移：补上新增列
+MIGRATIONS = [
+    ("classifications", "reason_en", "TEXT"),
+    ("classifications", "interpretation", "TEXT"),
+]
+
+CLS_COLS = ("domain, period, method, category, clarity, reason, confidence, model, input_sha256, created_at, "
+            "reason_en, interpretation")
+
+
+def upsert_classification(con, *, domain, period, method, category, clarity, reason, reason_en="",
+                          confidence=None, model=None, input_sha256="", interpretation=None):
+    con.execute(f"INSERT OR REPLACE INTO classifications ({CLS_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (domain, period, method, category, clarity, reason, confidence, model, input_sha256, now_iso(),
+                 reason_en, json.dumps(interpretation, ensure_ascii=False) if interpretation else None))
+
 
 
 def now_iso() -> str:
@@ -68,11 +86,16 @@ def sha256_json(obj) -> str:
 
 
 @contextmanager
-def connect(db_path: Path = DB_PATH):
+def connect(db_path: Path | None = None):
+    db_path = Path(db_path or config.DB_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db_path)
+    con = sqlite3.connect(db_path, timeout=30, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    for table, col, typ in MIGRATIONS:
+        cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     try:
         yield con
         con.commit()
@@ -91,10 +114,10 @@ def save_raw(con: sqlite3.Connection, *, domain: str, source: str, kind: str, ur
     path, digest, size = "", "", 0
     if content is not None:
         ext = "html" if kind in ("homepage", "tos") else ("json" if kind in ("tdmrep", "cdx") else "txt")
-        p = RAW_DIR / _safe(domain) / source / f"{_safe(snapshot_ts)}_{kind}.{ext}"
+        p = config.RAW_DIR / _safe(domain) / source / f"{_safe(snapshot_ts)}_{kind}.{ext}"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(content)
-        path = str(p.relative_to(RAW_DIR))
+        path = str(p.relative_to(config.RAW_DIR))
         digest, size = sha256_bytes(content), len(content)
     con.execute(
         """INSERT OR REPLACE INTO raw_files
@@ -108,14 +131,14 @@ def save_raw(con: sqlite3.Connection, *, domain: str, source: str, kind: str, ur
 
 
 def read_raw(rel_path: str) -> bytes:
-    return (RAW_DIR / rel_path).read_bytes()
+    return (config.RAW_DIR / rel_path).read_bytes()
 
 
 def verify_hashes(con: sqlite3.Connection) -> list[dict]:
     """复现性检查：重新计算每个原始文件的哈希并与清单比对。"""
     bad = []
     for r in con.execute("SELECT id, path, sha256 FROM raw_files WHERE path != ''"):
-        p = RAW_DIR / r["path"]
+        p = config.RAW_DIR / r["path"]
         if not p.exists():
             bad.append({"id": r["id"], "path": r["path"], "problem": "missing"})
         elif sha256_bytes(p.read_bytes()) != r["sha256"]:

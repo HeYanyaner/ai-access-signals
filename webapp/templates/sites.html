@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block title %}{{ t('sites_title') }} · {{ t('brand') }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <h1>{{ t('sites_title') }} <span class="muted">({{ rows|length }})</span></h1>
+  <form method="get" class="filter">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label>{{ t('filter_industry') }}
+      <select name="industry" onchange="this.form.submit()">
+        <option value="">{{ t('all') }}</option>
+        {% for i in industries %}<option value="{{ i }}" {{ 'selected' if i == industry }}>{{ tr(i) }}</option>{% endfor %}
+      </select></label>
+  </form>
+</section>
+{% if not rows %}<p class="card">{{ t('no_sites') }}</p>{% else %}
+<div class="table-scroll card flush"><table class="data sites">
+  <thead><tr><th>{{ t('col_site') }}</th><th>{{ t('col_industry') }}</th>{% for p in periods %}<th>{{ p }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td><a href="{{ url_for('web.site', domain=r.domain) }}">{{ r.name }}</a><div class="muted mono small">{{ r.domain }}</div></td>
+    <td>{{ tr(r.industry) if r.industry else '—' }}</td>
+    {% for c in r.cells %}<td>{% if c.label %}{{ badge(c.cat, c.label) }}{% else %}<span class="muted">·</span>{% endif %}</td>{% endfor %}
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}
