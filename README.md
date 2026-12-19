@@ -1,4 +1,4 @@
-# 中文网站 AI 爬虫信号分析（AI Signals）
+# ai-access-signals：中文网站 AI 爬虫信号分析
 
 一个 Python Web 应用（Flask，中英文双语）+ 数据流水线：分析任意网站通过 robots.txt 等渠道向 AI 爬虫表达的"允许/拒绝"信号，
 并用 Wayback Machine 历史快照追踪 2022–2026 年的变化。样本为 300 个中文网站（另有 39 个备选）。
