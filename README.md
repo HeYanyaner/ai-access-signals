@@ -104,3 +104,8 @@ Chart.js 已放在 `webapp/static/vendor/`，不依赖外部 CDN。规则分类�
   默认不在批量采集中运行，需要单独执行 `cli.py probe` 或在网页上点按钮。
 - **样本来源**：`data/sites.csv` 是按行业手工整理的知名中文网站列表，参考站长之家行业排名的常见站点；
   正式写论文前建议对照站长之家当期排名核对并记录核对日期。
+
+## 许可证 / License
+
+- 代码 / Code: [GNU AGPL v3.0](LICENSE). Copyright (c) 2026 He Yanyan. 修改后作为网络服务提供时，也须公开源代码。If you run a modified version as a network service, you must offer its source code to users.
+- 原始网站内容（robots.txt、网页等）版权归各网站所有，本仓库不再分发。Raw website content (robots.txt, pages) belongs to the respective sites and is not redistributed here.
