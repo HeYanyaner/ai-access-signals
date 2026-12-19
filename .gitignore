@@ -5,3 +5,7 @@ data/signals.db
 data/*.log
 .pytest_cache/
 *.pdf
+
+# personal application documents
+*.docx
+.DS_Store
