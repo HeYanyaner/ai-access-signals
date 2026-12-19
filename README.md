@@ -1,111 +1,100 @@
-# ai-access-signals：中文网站 AI 爬虫信号分析
+# ai-access-signals: AI crawler signals on Chinese websites
 
-一个 Python Web 应用（Flask，中英文双语）+ 数据流水线：分析任意网站通过 robots.txt 等渠道向 AI 爬虫表达的"允许/拒绝"信号，
-并用 Wayback Machine 历史快照追踪 2022–2026 年的变化。样本为 300 个中文网站（另有 39 个备选）。
+**English** | [中文](README.zh.md)
 
-## 对 robots 的重点审查
+A Python web app (Flask, bilingual Chinese/English) and data pipeline that analyzes the "allow / deny" signals a website gives AI crawlers through robots.txt and related channels, and tracks how they changed from 2022 to 2026 using Wayback Machine snapshots. The sample is 300 Chinese websites, plus 39 alternates.
 
-| 问题 | 实现位置 |
+The research question: can these signals count as a "technical management measure" (技术管理措施) under **Article 13 of China's revised Anti-Unfair Competition Law**, which prohibits obtaining data by circumventing or breaking such measures?
+
+## What it checks
+
+| Question | Where it's implemented |
 |---|---|
-| (1) 是否有 robots.txt？禁止了哪些路径？ | `robots_parser.py`（RFC 9309：分组、最长匹配、Allow 优先、`*`/`$` 通配；识别软 404 / 反爬页） |
-| (2) 是否点名禁止 AI 爬虫？是否只禁训练、放行搜索？ | `crawlers.py` + `data/ai_crawlers.csv`（48 个爬虫：公司、训练/搜索/实时抓取）；逐个爬虫计算实际效果（含 `*` 继承） |
-| (3) 是否使用 IETF AI 偏好、RSL、llms.txt、AI meta、用户协议禁 AI 条款？ | robots 中的 `Content-Usage` / `Content-Signal` / `License`；`page_signals.py` 处理 llms.txt、meta `noai`、TDMRep、HTTP 402、用户协议句子级检索 |
-| (4) 服务器是否真的拦截 AI 爬虫？（声明之外的实际行为） | `probe.py`：以电脑和手机浏览器、5 个 AI 爬虫、Googlebot / Baiduspider（对照）和本工具自己的身份各请求一次首页，比较服务器反应，并与 robots.txt 对照 |
+| (1) Does the site have a robots.txt? Which paths are disallowed? | `robots_parser.py` (RFC 9309: groups, longest match, Allow precedence, `*`/`$` wildcards; detects soft 404s and anti-bot pages) |
+| (2) Does it name AI crawlers? Does it block training while allowing search? | `crawlers.py` + `data/ai_crawlers.csv` (48 crawlers: company, training / search / live fetch); computes the effective rule for each crawler, including inheritance from `*` |
+| (3) Does it use IETF AI preferences, RSL, llms.txt, AI meta tags, or "no AI" clauses in its terms of service? | `Content-Usage` / `Content-Signal` / `License` lines in robots.txt; `page_signals.py` handles llms.txt, `noai` meta, TDMRep, HTTP 402, and sentence-level search of the terms of service |
+| (4) Does the server actually block AI crawlers, beyond what it declares? | `probe.py`: requests the homepage once each as a desktop and a mobile browser, 5 AI crawlers, Googlebot / Baiduspider (controls), and the tool's own identity, then compares the responses with each other and with robots.txt |
 
-## 步骤对应
+## Mapping to the project steps
 
-| 步骤 | 内容 | 文件 |
+| Step | Content | File |
 |---|---|---|
-| 1.1 | 300 个中文网站，19 个行业（新闻、电商、社交、视频、知识问答、政务等） | `data/sites.csv`（`core=1` 为 300 个核心样本，`core=0` 为备选） |
-| 1.2 | 已知 AI 爬虫名单 | `data/ai_crawlers.csv` |
-| 1.3 | 五类信号定义 + 意愿明确度评分 | `ai_signals/taxonomy.py` |
-| 2.1 | 当前 robots.txt、llms.txt、首页 meta、用户协议 | `ai_signals/collect.py::collect_live` |
-| 2.2 | Wayback CDX：每年一份快照（最接近 7 月 1 日，优先 HTTP 200，下载后校验内容） | `ai_signals/collect.py::collect_wayback` |
-| 2.3 | 原始文件按"网站/来源/时间戳"保存 + SHA-256 清单 | `ai_signals/storage.py`，`data/raw/` |
-| 3.1 | robots 解析、AI 爬虫点名判断 | `ai_signals/robots_parser.py` |
-| 3.2 | 不规范写法交给 Claude 解读（结构化输出） | `ai_signals/llm.py::interpret_nonstandard` |
-| 3.3 | Claude 分到五类并给理由 | `ai_signals/llm.py::classify_site` |
-| 4.1 | SQLite + pandas：占比、行业差异、逐年变化 | `ai_signals/analysis.py` |
-| 4.2 | 三个核心问题 | `analysis.q1_* / q2_* / q3_*` |
-| 4.3 | 法律映射：意愿明确度评分表（0–5）与第十三条论证 | `ai_signals/legal.py`（网页"方法"页展示） |
-| 5.2 | "法律视角"按钮：Claude 分析信号在第十三条下的证明力 | `llm.py::legal_view`，`pipeline.py::legal_evidence`，`/site/<域名>/legal` |
-| 补充 | 实际访问测试（服务器是否真的拦截） | `ai_signals/probe.py`，`python cli.py probe` |
+| 1.1 | 300 Chinese websites across 19 sectors (news, e-commerce, social, video, Q&A, government, …) | `data/sites.csv` (`core=1` = the 300 core sites, `core=0` = alternates) |
+| 1.2 | List of known AI crawlers | `data/ai_crawlers.csv` |
+| 1.3 | Five signal categories + clarity-of-intent score | `ai_signals/taxonomy.py` |
+| 2.1 | Current robots.txt, llms.txt, homepage meta tags, terms of service | `ai_signals/collect.py::collect_live` |
+| 2.2 | Wayback CDX: one snapshot per year (closest to July 1, HTTP 200 preferred, content validated after download) | `ai_signals/collect.py::collect_wayback` |
+| 2.3 | Raw files stored by site / source / timestamp, with a SHA-256 manifest | `ai_signals/storage.py`, `data/raw/` |
+| 3.1 | robots.txt parsing; detection of named AI crawlers | `ai_signals/robots_parser.py` |
+| 3.2 | Non-standard syntax interpreted by Claude (structured output) | `ai_signals/llm.py::interpret_nonstandard` |
+| 3.3 | Claude assigns one of the five categories, with reasons | `ai_signals/llm.py::classify_site` |
+| 4.1 | SQLite + pandas: shares, sector differences, year-over-year change | `ai_signals/analysis.py` |
+| 4.2 | The three core research questions | `analysis.q1_* / q2_* / q3_*` |
+| 4.3 | Legal mapping: clarity-of-intent rubric (0–5) and the Article 13 argument | `ai_signals/legal.py` (shown on the web app's Method page) |
+| 5.2 | "Legal view" button: Claude assesses the evidentiary strength of the signals under Article 13 | `llm.py::legal_view`, `pipeline.py::legal_evidence`, `/site/<domain>/legal` |
+| Extra | Live access test (does the server really block?) | `ai_signals/probe.py`, `python cli.py probe` |
 
-## 安装
+## Installation
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Claude 凭证（只有第 3.2/3.3 步需要；没有凭证时一切照常运行，只是使用规则基线分类）：
+Claude credentials are needed only for steps 3.2, 3.3 and 5.2. Without them, everything else runs normally and the rule-based classifier is used:
 
 ```bash
-ant auth login        # 或者 export ANTHROPIC_API_KEY=...
+ant auth login        # or: export ANTHROPIC_API_KEY=...
 ```
 
-请在 User-Agent 中写上你的联系方式（礼貌抓取的要求）：
+Put your contact details in the User-Agent (polite-crawling practice):
 
 ```bash
-export AISIG_CONTACT="mailto:你的邮箱"
+export AISIG_CONTACT="mailto:you@example.com"
 ```
 
-## 使用
+## Usage
 
 ```bash
-python cli.py init                      # 建库，导入网站与爬虫名单
-python cli.py collect --skip-done       # 采集 300 个网站（当前 + Wayback），可断点续跑；约 2–3 小时
-python cli.py collect --category 新闻    # 只采集一个行业
-python cli.py analyze                   # 从原始文件离线重新解析 + 规则分类（可复现）
-python cli.py classify --skip-done      # Claude 解读与分类（结果按输入哈希缓存）
-python cli.py probe --skip-done         # 实际访问测试（每站 10 个请求，约 13 秒）
-python cli.py report                    # 打印统计与三个核心问题
-python cli.py verify                    # 校验所有原始文件的 SHA-256
-python app.py                           # 打开网页 http://127.0.0.1:5000（--port 可改端口）
+python cli.py init                      # create the database, import the site and crawler lists
+python cli.py collect --skip-done       # collect all 300 sites (current + Wayback); resumable; about 2–3 hours
+python cli.py collect --category 新闻    # collect one sector only (sector names are in Chinese, see data/sites.csv)
+python cli.py analyze                   # re-parse and re-classify offline from the raw files (reproducible)
+python cli.py classify --skip-done      # Claude interpretation and classification (cached by input hash)
+python cli.py probe --skip-done         # live access test (10 requests per site, about 13 seconds)
+python cli.py report                    # print statistics and the three core questions
+python cli.py verify                    # verify the SHA-256 of every raw file
+python app.py                           # open the web app at http://127.0.0.1:5000 (change with --port)
 ```
 
-## 网页（版本 2：Flask + 中英文切换）
+## Web app
 
-右上角可在 **中文 / English** 之间切换（记在 cookie 里，也可用 `?lang=en`）。页面：
+Switch between **中文 / English** in the top-right corner (stored in a cookie; `?lang=en` also works). Pages:
 
-| 网址 | 内容 |
+| URL | Content |
 |---|---|
-| `/` | 查询：输入任意网址；后台抓取并显示进度，完成后跳转到详情页；数据集概览与最近分析的网站 |
-| `/site/<域名>` | 网站详情：信号类别、明确度、四个审查问题（含实际访问测试）、新型信号证据、2022–2026 时间线图、逐年 robots.txt diff、原文与哈希；可一键让 Claude 解读并分类，或删除该网站数据 |
-| `/site/<域名>/legal` | 法律视角：选定时间点的明确度评分、信号证据与快照哈希；Claude 生成第十三条下的证明力分析 |
-| `/sites` | 已采集网站一览（按行业筛选，每年一个类别徽章） |
-| `/stats` | 整体统计：五类占比图、行业差异、三个核心问题、规则 vs Claude 一致性、CSV 下载 |
-| `/method` | 五类定义、意愿明确度评分表与第十三条论证、已知 AI 爬虫名单 |
+| `/` | Look up any URL: it is collected in the background with a progress display, then opens the site page. Also shows a dataset overview and recently analyzed sites |
+| `/site/<domain>` | Site details: signal category, clarity score, the four questions (including the live access test), evidence for newer signal types, a 2022–2026 timeline chart, year-by-year robots.txt diffs, raw files and hashes. One click asks Claude to interpret and classify; another deletes the site's data |
+| `/site/<domain>/legal` | Legal view: clarity score, signal evidence and snapshot hash for a chosen point in time; Claude's analysis of evidentiary strength under Article 13 |
+| `/sites` | All collected sites (filter by sector, one category badge per year) |
+| `/stats` | Overall statistics: category shares, sector differences, the three core questions, rule vs. Claude agreement, CSV downloads |
+| `/method` | Category definitions, the clarity rubric and Article 13 argument, and the list of known AI crawlers |
 
-实现：`webapp/`（`views.py` 路由、`i18n.py` 双语文字、`jobs.py` 后台任务、`templates/` 页面、`static/` 样式与脚本）。
-Chart.js 已放在 `webapp/static/vendor/`，不依赖外部 CDN。规则分类与 Claude 分类都同时输出中文和英文理由。
-单站查询会拒绝内网 / 本机地址（防止 SSRF）。
+Implementation: `webapp/` (`views.py` routes, `i18n.py` bilingual text, `jobs.py` background jobs, `templates/` pages, `static/` styles and scripts). Chart.js is bundled in `webapp/static/vendor/`, so there is no external CDN dependency. Both the rule-based and Claude classifications give reasons in Chinese and English. Single-site lookups refuse private / localhost addresses (SSRF protection).
 
-## 方法说明（写论文时需要交代的口径）
+## Method notes
 
-- **抓取礼貌**：每个网站最多约 6 个请求（robots、llms.txt、llms-full.txt、tdmrep.json、首页、用户协议），
-  同站间隔 1.5 秒，诚实 UA。若 robots.txt 对未点名爬虫整站禁止，本工具不抓首页与用户协议（可用
-  `--ignore-robots-for-pages` 关闭，但会在数据中标明）。因此"白名单"网站的 meta/条款信号会缺失。
-- **抓取失败 ≠ 没有规则**：403/412/5xx/超时记为"无数据"，不计入五类占比。
-- **Wayback**：一次 CDX 查询覆盖 2022–2026；每年按优先级尝试最多 6 份候选快照，跳过反爬验证页、错误 JSON
-  等无效内容（保存为 `robots_invalid`）。2026 年取最接近今天/7 月 1 日的快照。部分网站部分年份没有有效存档，
-  在"数据覆盖"表中列出。
-- **点名的判定**：按 RFC 9309 精确匹配产品名；拼写近似（如 `GPT-Bot`、`ClaudBot`）按意图计入并标记为不规范，
-  交由 Claude 复核。"整站禁止"指任意深层路径被禁止（而不仅是 `/`）。
-- **分类优先级**：③ 付费 > ① 全部禁止 > ② 只禁训练 > ④ 全部允许 > ⑤ 没有规则（详见 `taxonomy.py`，
-  同一套口径写进了 Claude 的提示词）。规则基线与 Claude 的一致性矩阵在报告中输出，可作为 3.4 人工抽查的起点。
-- **Claude**：默认 `claude-opus-5-5`、adaptive thinking、`effort=medium`（可用 `AISIG_MODEL`、`AISIG_EFFORT` 覆盖），
-  开启服务端 refusal fallback；结构化输出由 Pydantic 校验。
-- **意愿明确度（4.3）**：每种信号按 AI 特定性、用途区分、机器可读、公认标准四个要素评分（0–5），
-  网站在某时间点的分数取出现信号的最高分；评分表与论证见 `legal.py`。它只回答"是否明确表达了拒绝"，不是法律结论。
-- **实际访问测试**：每个身份只请求首页一次、不重试，User-Agent 末尾附本研究说明与联系方式；原始响应全部保存。
-  测试请求并非来自 AI 公司 IP，所以用冒充的 Googlebot / Baiduspider 作对照：对照也被拦，结论为"拦截所有爬虫"
-  （通用反爬或爬虫身份验证），不认定为针对 AI。这一步会以 robots.txt 禁止的 AI 爬虫身份访问首页，属于测量所必需，
-  默认不在批量采集中运行，需要单独执行 `cli.py probe` 或在网页上点按钮。
-- **样本来源**：`data/sites.csv` 是按行业手工整理的知名中文网站列表，参考站长之家行业排名的常见站点；
-  正式写论文前建议对照站长之家当期排名核对并记录核对日期。
+- **Polite crawling**: at most about 6 requests per site (robots.txt, llms.txt, llms-full.txt, tdmrep.json, homepage, terms of service), 1.5 seconds apart, with an honest User-Agent. If robots.txt disallows unnamed crawlers from the whole site, the tool does not fetch the homepage or terms of service (`--ignore-robots-for-pages` overrides this, and the data records that it was used). As a result, meta-tag and terms signals are missing for "whitelist" sites.
+- **A failed fetch is not "no rules"**: 403 / 412 / 5xx / timeouts are recorded as "no data" and excluded from the category shares.
+- **Wayback**: one CDX query covers 2022–2026. For each year, up to 6 candidate snapshots are tried in priority order, skipping anti-bot challenge pages, error JSON and other invalid content (saved as `robots_invalid`). For 2026 the snapshot closest to today / July 1 is used. Sites and years without a valid archive are listed in the "data coverage" table.
+- **What counts as "named"**: exact product-token matching per RFC 9309. Near-misspellings (e.g. `GPT-Bot`, `ClaudBot`) are counted by intent, flagged as non-standard, and sent to Claude for review. "Whole-site block" means any deep path is disallowed, not just `/`.
+- **Category precedence**: ③ paid access > ① block everything > ② block AI training only > ④ allow everything > ⑤ no rules (see `taxonomy.py`; the same rules are written into Claude's prompt). The report prints an agreement matrix between the rule baseline and Claude, a starting point for the manual spot check in step 3.4.
+- **Claude**: `claude-opus-5-5` by default, adaptive thinking, `effort=medium` (override with `AISIG_MODEL`, `AISIG_EFFORT`), with server-side refusal fallback enabled; structured outputs are validated with Pydantic.
+- **Clarity of intent (4.3)**: each signal type is scored 0–5 on four factors: AI-specific, use-specific, machine-readable, and a recognized standard. A site's score at a point in time is the highest score among the signals present. The rubric and argument are in `legal.py`. The score only answers "was refusal clearly expressed?"; it is not a legal conclusion.
+- **Live access test**: each identity requests the homepage once, with no retries, and the User-Agent ends with a note about this research and a contact address. All raw responses are saved. Test requests don't come from AI companies' IP addresses, so spoofed Googlebot / Baiduspider requests serve as controls: if the controls are blocked too, the conclusion is "blocks all crawlers" (generic anti-bot measures or crawler verification), not AI-specific blocking. This step visits homepages under AI crawler identities that robots.txt may disallow, which the measurement requires. It is therefore not part of bulk collection and must be run separately with `cli.py probe` or the button in the web app.
+- **Sample source**: `data/sites.csv` is a hand-compiled list of well-known Chinese websites by sector, based on common sites in the Chinaz (站长之家) sector rankings. Before using it in a thesis, check it against the current Chinaz rankings and record the date.
 
-## 许可证 / License
+## License
 
-- 代码 / Code: [GNU AGPL v3.0](LICENSE). Copyright (c) 2026 He Yanyan. 修改后作为网络服务提供时，也须公开源代码。If you run a modified version as a network service, you must offer its source code to users.
-- 原始网站内容（robots.txt、网页等）版权归各网站所有，本仓库不再分发。Raw website content (robots.txt, pages) belongs to the respective sites and is not redistributed here.
+- Code: [GNU AGPL v3.0](LICENSE). Copyright (c) 2026 He Yanyan. If you run a modified version as a network service, you must offer its source code to its users.
+- Raw website content (robots.txt, web pages) belongs to the respective sites and is not redistributed here.
